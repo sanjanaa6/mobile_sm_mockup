@@ -1,0 +1,83 @@
+{
+  "expo": {
+    "name": "ServiceMetrik SA App",
+    "slug": "sa_mobile_servicemetrik",
+    "version": "1.0.7",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "samobileservicemetrik",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "requireFullScreen": true,
+      "bundleIdentifier": "com.servicemetrik.app",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "ServiceMetrik uses the camera to scan number plates and photograph vehicle damage.",
+        "NSPhotoLibraryUsageDescription": "ServiceMetrik needs photo access to attach existing vehicle photos to a lead.",
+        "NSPhotoLibraryAddUsageDescription": "ServiceMetrik saves vehicle photos it captures to your photo library."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/icon.png",
+        "backgroundColor": "#0A1628",
+        "monochromeImage": "./assets/images/icon.png"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_EXTERNAL_STORAGE"
+      ],
+      "package": "com.servicemetrik.app",
+      "versionCode": 14
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/icon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0A1628",
+          "dark": {
+            "backgroundColor": "#0A1628"
+          }
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "ServiceMetrik uses the camera to scan number plates and photograph vehicle damage.",
+          "photosPermission": "ServiceMetrik needs photo access to attach existing vehicle photos to a lead."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "29cb0b8f-346d-40b9-b19a-9a06aad9e236"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/29cb0b8f-346d-40b9-b19a-9a06aad9e236"
+    }
+  }
+}
