@@ -14,10 +14,10 @@ import {
   dismissPreparedRun,
   downloadPayoutSheet,
   submitPayoutRequests,
-  useSuperAdminStore,
   type PayoutPersonRecord,
   type PayoutStatusKey,
 } from '@/data/superAdminStore';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
@@ -40,7 +40,7 @@ const STATUS_META: Record<
 };
 
 export function PayoutsScreen() {
-  const store = useSuperAdminStore();
+  const { store, payoutPeople: scopedPayoutPeople } = useAdminScope();
   const [activeTab, setActiveTab] = useState<PayoutTab>('prepare');
   const [guideOpen, setGuideOpen] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
@@ -63,21 +63,21 @@ export function PayoutsScreen() {
   const [overviewMode, setOverviewMode] = useState<'people' | 'requests'>('people');
 
   const prepareList = useMemo(
-    () => store.payoutPeople.filter((p) => p.status === 'to_be_paid' || p.status === 'rejected'),
-    [store.payoutPeople],
+    () => scopedPayoutPeople.filter((p) => p.status === 'to_be_paid' || p.status === 'rejected'),
+    [scopedPayoutPeople],
   );
   const reviewList = useMemo(
-    () => store.payoutPeople.filter((p) => p.status === 'requested'),
-    [store.payoutPeople],
+    () => scopedPayoutPeople.filter((p) => p.status === 'requested'),
+    [scopedPayoutPeople],
   );
   const confirmList = useMemo(
     () =>
-      store.payoutPeople.filter((p) => {
+      scopedPayoutPeople.filter((p) => {
         if (confirmStageFilter === 'approved') return p.status === 'approved';
         if (confirmStageFilter === 'payment_waiting') return p.status === 'payment_waiting';
         return p.status === 'approved' || p.status === 'payment_waiting';
       }),
-    [store.payoutPeople, confirmStageFilter],
+    [scopedPayoutPeople, confirmStageFilter],
   );
 
   const overviewBuckets = useMemo(() => {
@@ -90,11 +90,11 @@ export function PayoutsScreen() {
       'rejected',
     ];
     return keys.map((key) => {
-      const items = store.payoutPeople.filter((p) => p.status === key);
+      const items = scopedPayoutPeople.filter((p) => p.status === key);
       const total = items.reduce((sum, p) => sum + p.amount, 0);
       return { key, meta: STATUS_META[key], count: items.length, total, items };
     });
-  }, [store.payoutPeople]);
+  }, [scopedPayoutPeople]);
 
   const toggleId = (list: number[], setList: React.Dispatch<React.SetStateAction<number[]>>, id: number) => {
     setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -266,7 +266,7 @@ export function PayoutsScreen() {
             { key: 'prepare', label: `Prepare (${prepareList.length})` },
             { key: 'review', label: `Review (${reviewList.length})` },
             { key: 'confirm', label: `Confirm (${confirmList.length})` },
-            { key: 'overview', label: `Overview (${store.payoutPeople.length})` },
+            { key: 'overview', label: `Overview (${scopedPayoutPeople.length})` },
           ]}
         />
 
@@ -513,7 +513,7 @@ export function PayoutsScreen() {
             />
 
             {overviewMode === 'people'
-              ? store.payoutPeople.map((p) => renderPersonCard(p, false, false))
+              ? scopedPayoutPeople.map((p) => renderPersonCard(p, false, false))
               : overviewBuckets
                 .filter((b) => b.items.length > 0)
                 .map((b) => (

@@ -14,11 +14,11 @@ import {
   addUser,
   deleteUser,
   updateUser,
-  useSuperAdminStore,
   type OrgUserRecord,
   type RoleConfigRecord,
   type SubmoduleName,
 } from '@/data/superAdminStore';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
@@ -37,7 +37,14 @@ const ADDITIONAL_ROLE_CANDIDATES = [
 ];
 
 export function OnboardingScreen() {
-  const store = useSuperAdminStore();
+  const {
+    isSuperAdmin,
+    scopeTitle,
+    branches: scopedBranches,
+    submodules: scopedSubmodules,
+    users: scopedUsers,
+    roles: scopedRoles,
+  } = useAdminScope();
   const [activeTab, setActiveTab] = useState<TeamTab>('users');
   const [search, setSearch] = useState('');
   const [branchFilter, setBranchFilter] = useState<number>(0);
@@ -53,9 +60,9 @@ export function OnboardingScreen() {
   const [uName, setUName] = useState('');
   const [uEmail, setUEmail] = useState('');
   const [uPhone, setUPhone] = useState('+9198450');
-  const [uRoleId, setURoleId] = useState<number>(store.roles[2]?.id ?? store.roles[0]?.id ?? 1);
-  const [uBranchId, setUBranchId] = useState<number>(store.branches[0]?.id ?? 1);
-  const [uSubmodules, setUSubmodules] = useState<SubmoduleName[]>(['Insurance']);
+  const [uRoleId, setURoleId] = useState<number>(scopedRoles[0]?.id ?? 1);
+  const [uBranchIds, setUBranchIds] = useState<number[]>([scopedBranches[0]?.id ?? 1]);
+  const [uSubmodules, setUSubmodules] = useState<SubmoduleName[]>([scopedSubmodules[0]?.name ?? 'Insurance']);
   const [uReportingTo, setUReportingTo] = useState<string | null>(null);
 
   // Edit User Modal
@@ -71,23 +78,22 @@ export function OnboardingScreen() {
   // Delete Confirmation Modal
   const [deletingUser, setDeletingUser] = useState<OrgUserRecord | null>(null);
 
-  const selectedAddRole: RoleConfigRecord | undefined = store.roles.find((r) => r.id === uRoleId);
-  const selectedEditRole: RoleConfigRecord | undefined = store.roles.find((r) => r.id === editRoleId);
+  const selectedAddRole: RoleConfigRecord | undefined = scopedRoles.find((r) => r.id === uRoleId);
+  const selectedEditRole: RoleConfigRecord | undefined = scopedRoles.find((r) => r.id === editRoleId);
 
   const managerCandidates = useMemo(() => {
-    return store.users.filter(
+    return scopedUsers.filter(
       (u) => u.systemRole === 'Manager' || u.systemRole === 'Team Lead',
     );
-  }, [store.users]);
+  }, [scopedUsers]);
 
   const roleFilterNames = useMemo(() => {
-    const names = Array.from(new Set(store.users.map((u) => u.roleName)));
-    return names;
-  }, [store.users]);
+    return Array.from(new Set(scopedUsers.map((u) => u.roleName)));
+  }, [scopedUsers]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return store.users.filter((u) => {
+    return scopedUsers.filter((u) => {
       if (branchFilter && !u.branchIds.includes(branchFilter)) return false;
       if (roleFilter && u.roleName !== roleFilter) return false;
       if (!q) return true;
@@ -98,41 +104,71 @@ export function OnboardingScreen() {
         u.phone.toLowerCase().includes(q)
       );
     });
-  }, [store.users, search, branchFilter, roleFilter]);
+  }, [scopedUsers, search, branchFilter, roleFilter]);
 
   const teamStats = useMemo(() => {
-    const saCount = store.users.filter((u) => u.systemRole === 'Service Advisor').length;
-    const picCount = store.users.filter((u) => u.systemRole === 'PIC').length;
-    const leadCount = store.users.filter((u) => u.systemRole === 'Team Lead' || u.systemRole === 'Manager').length;
+    const saCount = scopedUsers.filter((u) => u.systemRole === 'Service Advisor').length;
+    const picCount = scopedUsers.filter((u) => u.systemRole === 'PIC').length;
+    const leadCount = scopedUsers.filter((u) => u.systemRole === 'Team Lead' || u.systemRole === 'Manager').length;
     return { saCount, picCount, leadCount };
-  }, [store.users]);
+  }, [scopedUsers]);
 
   const handleOpenAddUser = () => {
-    const defaultRole = store.roles.find((r) => r.systemRole === 'Service Advisor') ?? store.roles[0];
+    const defaultRole = scopedRoles.find((r) => r.systemRole === 'Service Advisor') ?? scopedRoles[0];
     setUName('');
     setUEmail('');
     setUPhone('+9198450');
     setURoleId(defaultRole?.id ?? 1);
-    setUBranchId(store.branches[0]?.id ?? 1);
-    setUSubmodules(['Insurance']);
+    setUBranchIds(
+      defaultRole?.branchSelection === 'organization'
+        ? scopedBranches.map((b) => b.id)
+        : [scopedBranches[0]?.id ?? 1],
+    );
+    setUSubmodules(
+      defaultRole?.submoduleSelection === 'all'
+        ? scopedSubmodules.map((s) => s.name)
+        : [scopedSubmodules[0]?.name ?? 'Insurance'],
+    );
     setUReportingTo(managerCandidates[0]?.name ?? null);
     setAddUserOpen(true);
   };
 
   const handleSelectAddRole = (role: RoleConfigRecord) => {
     setURoleId(role.id);
+    if (role.branchSelection === 'organization') {
+      setUBranchIds(scopedBranches.map((b) => b.id));
+    } else if (role.branchSelection === 'single') {
+      setUBranchIds([uBranchIds[0] ?? scopedBranches[0]?.id ?? 1]);
+    } else if (uBranchIds.length === 0) {
+      setUBranchIds([scopedBranches[0]?.id ?? 1]);
+    }
+
     if (role.submoduleSelection === 'all') {
-      setUSubmodules(ALL_SUBMODULES.map((s) => s.name));
+      setUSubmodules(scopedSubmodules.map((s) => s.name));
     } else if (role.submoduleSelection === 'fixed') {
-      setUSubmodules(['Insurance']);
+      setUSubmodules([scopedSubmodules[0]?.name ?? 'Insurance']);
     } else if (role.submoduleSelection === 'none') {
       setUSubmodules([]);
+    } else if (uSubmodules.length === 0) {
+      setUSubmodules([scopedSubmodules[0]?.name ?? 'Insurance']);
     }
+
     if (role.reportingPolicy === 'none' || role.reportingPolicy === 'caller') {
       setUReportingTo(null);
     } else {
       setUReportingTo(managerCandidates[0]?.name ?? null);
     }
+  };
+
+  const toggleAddBranch = (id: number) => {
+    if (!selectedAddRole || selectedAddRole.branchSelection === 'organization') return;
+    if (selectedAddRole.branchSelection === 'single') {
+      setUBranchIds([id]);
+      return;
+    }
+    setUBranchIds((prev) =>
+      prev.includes(id) ? (prev.length > 1 ? prev.filter((b) => b !== id) : prev) : [...prev, id],
+    );
   };
 
   const toggleAddSubmodule = (sub: SubmoduleName) => {
@@ -153,7 +189,7 @@ export function OnboardingScreen() {
       email: uEmail,
       phone: uPhone,
       roleId: uRoleId,
-      branchId: uBranchId,
+      branchIds: uBranchIds,
       submodules: uSubmodules,
       reportingToName: uReportingTo,
     });
@@ -186,14 +222,14 @@ export function OnboardingScreen() {
       setEditAdditionalRoles([]);
     }
     if (role.branchSelection === 'organization') {
-      setEditBranchIds(store.branches.map((b) => b.id));
+      setEditBranchIds(scopedBranches.map((b) => b.id));
     } else if (role.branchSelection === 'single' && editBranchIds.length > 1) {
       setEditBranchIds([editBranchIds[0]]);
     }
     if (role.submoduleSelection === 'all') {
-      setEditSubmodules(ALL_SUBMODULES.map((s) => s.name));
+      setEditSubmodules(scopedSubmodules.map((s) => s.name));
     } else if (role.submoduleSelection === 'fixed') {
-      setEditSubmodules([editSubmodules[0] ?? 'Insurance']);
+      setEditSubmodules([editSubmodules[0] ?? scopedSubmodules[0]?.name ?? 'Insurance']);
     }
   };
 
@@ -248,21 +284,23 @@ export function OnboardingScreen() {
 
   const branchNameMap = useMemo(() => {
     const map = new Map<number, string>();
-    store.branches.forEach((b) => map.set(b.id, b.name));
+    scopedBranches.forEach((b) => map.set(b.id, b.name));
     return map;
-  }, [store.branches]);
+  }, [scopedBranches]);
 
   return (
     <View style={styles.root}>
       <ScreenHeader
         title="Team & Onboarding"
-        subtitle="Nikhil Toyota · Branches & workforce access"
+        subtitle={isSuperAdmin ? 'Nikhil Toyota · Branches & workforce access' : `Scoped Team · ${scopeTitle}`}
         rightAction={
-          <ActionButton
-            label={activeTab === 'users' ? '+ User' : '+ Branch'}
-            onPress={() => (activeTab === 'users' ? handleOpenAddUser() : setBranchModalOpen(true))}
-            style={{ paddingVertical: 8, paddingHorizontal: 12 }}
-          />
+          activeTab === 'users' || isSuperAdmin ? (
+            <ActionButton
+              label={activeTab === 'users' ? '+ User' : '+ Branch'}
+              onPress={() => (activeTab === 'users' ? handleOpenAddUser() : setBranchModalOpen(true))}
+              style={{ paddingVertical: 8, paddingHorizontal: 12 }}
+            />
+          ) : undefined
         }
       />
 
@@ -271,7 +309,7 @@ export function OnboardingScreen() {
         <CardSurface>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionLabel}>ONBOARDING READINESS</Text>
-            <StatusPill label="3 / 3 Active" tone="success" />
+            <StatusPill label={isSuperAdmin ? '3 / 3 Active' : scopeTitle} tone="success" />
           </View>
           <View style={styles.stepStrip}>
             <View style={styles.stepBox}>
@@ -287,7 +325,7 @@ export function OnboardingScreen() {
                 <Ionicons name="checkmark" size={12} color="#FFFFFF" />
               </View>
               <Text style={styles.stepTitle}>Branches</Text>
-              <Text style={styles.stepSub}>{store.branches.length} live</Text>
+              <Text style={styles.stepSub}>{scopedBranches.length} visible</Text>
             </View>
             <View style={styles.stepConnector} />
             <View style={styles.stepBox}>
@@ -295,7 +333,7 @@ export function OnboardingScreen() {
                 <Ionicons name="checkmark" size={12} color="#FFFFFF" />
               </View>
               <Text style={styles.stepTitle}>Users</Text>
-              <Text style={styles.stepSub}>{store.users.length} active</Text>
+              <Text style={styles.stepSub}>{scopedUsers.length} active</Text>
             </View>
           </View>
           <View style={styles.roleSummaryRow}>
@@ -309,8 +347,8 @@ export function OnboardingScreen() {
           value={activeTab}
           onChange={setActiveTab}
           items={[
-            { key: 'users', label: `Users (${store.users.length})` },
-            { key: 'branches', label: `Branches (${store.branches.length})` },
+            { key: 'users', label: `Users (${scopedUsers.length})` },
+            { key: 'branches', label: `Branches (${scopedBranches.length})` },
           ]}
         />
 
@@ -322,21 +360,23 @@ export function OnboardingScreen() {
               placeholder="Search name, emp ID, email, or phone..."
             />
 
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              <FilterChip
-                label="All Branches"
-                active={branchFilter === 0}
-                onPress={() => setBranchFilter(0)}
-              />
-              {store.branches.map((b) => (
+            {scopedBranches.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
                 <FilterChip
-                  key={b.id}
-                  label={b.name}
-                  active={branchFilter === b.id}
-                  onPress={() => setBranchFilter(branchFilter === b.id ? 0 : b.id)}
+                  label="All Scoped Branches"
+                  active={branchFilter === 0}
+                  onPress={() => setBranchFilter(0)}
                 />
-              ))}
-            </ScrollView>
+                {scopedBranches.map((b) => (
+                  <FilterChip
+                    key={b.id}
+                    label={b.name}
+                    active={branchFilter === b.id}
+                    onPress={() => setBranchFilter(branchFilter === b.id ? 0 : b.id)}
+                  />
+                ))}
+              </ScrollView>
+            ) : null}
 
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
               <FilterChip
@@ -362,10 +402,13 @@ export function OnboardingScreen() {
               </CardSurface>
             ) : (
               filteredUsers.map((u) => {
-                const isAllBranches = u.branchIds.length === store.branches.length;
+                const isAllBranches = isSuperAdmin && u.branchIds.length === scopedBranches.length;
+                const visibleBranchNames = u.branchIds
+                  .filter((id) => branchNameMap.has(id))
+                  .map((id) => branchNameMap.get(id)!);
                 const branchLabel = isAllBranches
                   ? 'All Branches'
-                  : u.branchIds.map((id) => branchNameMap.get(id) ?? `Branch ${id}`).join(', ');
+                  : visibleBranchNames.join(', ');
                 return (
                   <CardSurface key={u.userId} style={{ gap: 10 }}>
                     <View style={styles.userTopRow}>
@@ -384,9 +427,9 @@ export function OnboardingScreen() {
                     </View>
 
                     <View style={styles.badgeWrap}>
-                      <StatusPill label={u.roleName} tone="neutral" />
+                      <StatusPill label={u.roleName} tone="indigo" />
                       {u.additionalRoles.map((ar) => (
-                        <StatusPill key={ar} label={`+ ${ar}`} tone="warning" />
+                        <StatusPill key={ar} label={`+ ${ar}`} tone="neutral" />
                       ))}
                     </View>
 
@@ -439,18 +482,24 @@ export function OnboardingScreen() {
         ) : (
           <>
             <View style={styles.branchHeaderRow}>
-              <Text style={styles.sectionHeading}>Configured Branches ({store.branches.length})</Text>
-              <ActionButton
-                label="+ Add Branch"
-                variant="outline"
-                onPress={() => setBranchModalOpen(true)}
-                style={{ paddingVertical: 7, paddingHorizontal: 12 }}
-              />
+              <Text style={styles.sectionHeading}>
+                {isSuperAdmin ? `Configured Branches (${scopedBranches.length})` : `Assigned Branches (${scopedBranches.length})`}
+              </Text>
+              {isSuperAdmin ? (
+                <ActionButton
+                  label="+ Add Branch"
+                  variant="outline"
+                  onPress={() => setBranchModalOpen(true)}
+                  style={{ paddingVertical: 7, paddingHorizontal: 12 }}
+                />
+              ) : null}
             </View>
 
-            {store.branches.map((branch) => {
-              const totalPotential = branch.submodules.reduce((acc, s) => acc + s.potentialRevenue, 0);
-              const staffCount = store.users.filter((u) => u.branchIds.includes(branch.id)).length;
+            {scopedBranches.map((branch) => {
+              const allowedSubNames = new Set(scopedSubmodules.map((s) => s.name));
+              const visibleSubs = branch.submodules.filter((sm) => allowedSubNames.has(sm.name));
+              const totalPotential = visibleSubs.reduce((acc, s) => acc + s.potentialRevenue, 0);
+              const staffCount = scopedUsers.filter((u) => u.branchIds.includes(branch.id)).length;
               return (
                 <CardSurface key={branch.id} style={{ gap: 12 }}>
                   <View style={styles.userTopRow}>
@@ -469,7 +518,7 @@ export function OnboardingScreen() {
                   </View>
 
                   <View style={styles.submoduleList}>
-                    {branch.submodules.map((sm) => (
+                    {visibleSubs.map((sm) => (
                       <View key={sm.submoduleId} style={styles.submoduleCell}>
                         <Text style={styles.smName} numberOfLines={1}>
                           {sm.name}
@@ -567,7 +616,7 @@ export function OnboardingScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Primary Role</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {store.roles.map((r) => (
+              {scopedRoles.map((r) => (
                 <FilterChip
                   key={r.id}
                   label={r.name}
@@ -588,32 +637,72 @@ export function OnboardingScreen() {
           ) : null}
 
           {selectedAddRole?.branchSelection === 'organization' ? (
-            <Text style={styles.autoScopeHint}>All {store.branches.length} branches will be assigned automatically.</Text>
+            <Text style={styles.autoScopeHint}>All {scopedBranches.length} branches will be assigned automatically.</Text>
           ) : (
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Assigned Branch</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                {store.branches.map((b) => (
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.fieldLabel}>
+                  {selectedAddRole?.branchSelection === 'multiple'
+                    ? `Assigned Branches (${uBranchIds.length} / ${scopedBranches.length})`
+                    : 'Assigned Branch (Single)'}
+                </Text>
+                {selectedAddRole?.branchSelection === 'multiple' && scopedBranches.length > 1 ? (
+                  <Pressable
+                    onPress={() =>
+                      setUBranchIds(
+                        uBranchIds.length === scopedBranches.length
+                          ? [scopedBranches[0].id]
+                          : scopedBranches.map((b) => b.id),
+                      )
+                    }
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: FEColors.textPrimary }}>
+                      {uBranchIds.length === scopedBranches.length ? 'Reset to 1' : `Select All (${scopedBranches.length})`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <View style={styles.wrapRow}>
+                {scopedBranches.map((b) => (
                   <FilterChip
                     key={b.id}
-                    label={b.name}
-                    active={uBranchId === b.id}
-                    onPress={() => setUBranchId(b.id)}
+                    label={b.name.replace('Nandi Toyota ', '')}
+                    active={uBranchIds.includes(b.id)}
+                    onPress={() => toggleAddBranch(b.id)}
                   />
                 ))}
-              </ScrollView>
+              </View>
             </View>
           )}
 
           {selectedAddRole?.submoduleSelection === 'all' ? (
-            <Text style={styles.autoScopeHint}>All 6 submodules are enabled for this role.</Text>
+            <Text style={styles.autoScopeHint}>All {scopedSubmodules.length} scoped submodules are enabled for this role.</Text>
           ) : selectedAddRole?.submoduleSelection === 'none' ? null : (
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>
-                {selectedAddRole?.submoduleSelection === 'fixed' ? 'Fixed Submodule (Single)' : 'Assigned Submodules'}
-              </Text>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.fieldLabel}>
+                  {selectedAddRole?.submoduleSelection === 'fixed'
+                    ? 'Fixed Submodule (Single)'
+                    : `Assigned Submodules (${uSubmodules.length} / ${scopedSubmodules.length})`}
+                </Text>
+                {selectedAddRole?.submoduleSelection === 'multiple' && scopedSubmodules.length > 1 ? (
+                  <Pressable
+                    onPress={() =>
+                      setUSubmodules(
+                        uSubmodules.length === scopedSubmodules.length
+                          ? [scopedSubmodules[0].name]
+                          : scopedSubmodules.map((s) => s.name),
+                      )
+                    }
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: FEColors.textPrimary }}>
+                      {uSubmodules.length === scopedSubmodules.length ? 'Only 1' : `Select All (${scopedSubmodules.length})`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
               <View style={styles.wrapRow}>
-                {ALL_SUBMODULES.map((sm) => (
+                {scopedSubmodules.map((sm) => (
                   <FilterChip
                     key={sm.id}
                     label={sm.name}
@@ -674,7 +763,7 @@ export function OnboardingScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Primary Role</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {store.roles.map((r) => (
+              {scopedRoles.map((r) => (
                 <FilterChip
                   key={r.id}
                   label={r.name}
@@ -686,15 +775,32 @@ export function OnboardingScreen() {
           </View>
 
           <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Branch Access ({selectedEditRole?.branchSelection ?? 'multiple'})</Text>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.fieldLabel}>Branch Access ({selectedEditRole?.branchSelection ?? 'multiple'})</Text>
+              {selectedEditRole?.branchSelection === 'multiple' && scopedBranches.length > 1 ? (
+                <Pressable
+                  onPress={() =>
+                    setEditBranchIds(
+                      editBranchIds.length === scopedBranches.length
+                        ? [scopedBranches[0].id]
+                        : scopedBranches.map((b) => b.id),
+                    )
+                  }
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: FEColors.textPrimary }}>
+                    {editBranchIds.length === scopedBranches.length ? 'Only 1' : `All (${scopedBranches.length})`}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
             {selectedEditRole?.branchSelection === 'organization' ? (
               <Text style={styles.autoScopeHint}>Organization-wide role spans all branches.</Text>
             ) : (
               <View style={styles.wrapRow}>
-                {store.branches.map((b) => (
+                {scopedBranches.map((b) => (
                   <FilterChip
                     key={b.id}
-                    label={b.name}
+                    label={b.name.replace('Nandi Toyota ', '')}
                     active={editBranchIds.includes(b.id)}
                     onPress={() => toggleEditBranch(b.id)}
                   />
@@ -705,11 +811,28 @@ export function OnboardingScreen() {
 
           {selectedEditRole?.submoduleSelection !== 'all' && selectedEditRole?.submoduleSelection !== 'none' ? (
             <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>
-                Submodules ({selectedEditRole?.submoduleSelection === 'fixed' ? 'Single' : 'Multiple'})
-              </Text>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.fieldLabel}>
+                  Submodules ({selectedEditRole?.submoduleSelection === 'fixed' ? 'Single' : `${editSubmodules.length} / ${scopedSubmodules.length}`})
+                </Text>
+                {selectedEditRole?.submoduleSelection === 'multiple' && scopedSubmodules.length > 1 ? (
+                  <Pressable
+                    onPress={() =>
+                      setEditSubmodules(
+                        editSubmodules.length === scopedSubmodules.length
+                          ? [scopedSubmodules[0].name]
+                          : scopedSubmodules.map((s) => s.name),
+                      )
+                    }
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: FEColors.textPrimary }}>
+                      {editSubmodules.length === scopedSubmodules.length ? 'Only 1' : `All (${scopedSubmodules.length})`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
               <View style={styles.wrapRow}>
-                {ALL_SUBMODULES.map((sm) => (
+                {scopedSubmodules.map((sm) => (
                   <FilterChip
                     key={sm.id}
                     label={sm.name}

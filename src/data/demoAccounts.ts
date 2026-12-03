@@ -27,6 +27,8 @@ export interface DemoAccount {
   systemRole: SystemRole;
   policyKind: OnboardingPolicyKind;
   branchScope: string;
+  branchIds?: number[];
+  submodules?: string[];
   submoduleName?: string;
   allowedPlatforms: ('web' | 'mobile')[];
   canAssignLeads: boolean;
@@ -58,6 +60,52 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
       'Onboarding & Role Management',
       'Incentive Config, Approvals & Audit Log',
       'Settings (Purpose of Visit)',
+    ],
+  },
+  {
+    id: 356,
+    empId: 'NT-BA-001',
+    name: 'Rohan Deshmukh',
+    email: 'branchadmin@nanditoyota.com',
+    password: DEMO_PASSWORD,
+    roleName: 'Branch Admin',
+    shortLabel: 'Branch Admin',
+    roleGroup: 'Leadership & Admin',
+    systemRole: 'Admin',
+    policyKind: 'branch_admin',
+    branchScope: '3 Branches (Hosur, Whitefield, Bommanahalli)',
+    branchIds: [1, 20, 21],
+    submodules: ['Insurance', 'Dent', 'Extended Warranty'],
+    allowedPlatforms: ['web', 'mobile'],
+    canAssignLeads: true,
+    assignedOnly: false,
+    capabilitiesSummary: [
+      'Multi-Branch & Multi-Module Admin Scope (1, 2, 3, 4 or All)',
+      'Dashboard, Leads, Payouts, Team, Reports & Config',
+      'Excludes Organization Settings',
+    ],
+  },
+  {
+    id: 357,
+    empId: 'NT-SBA-001',
+    name: 'Meera Nair',
+    email: 'singlebranch@nanditoyota.com',
+    password: DEMO_PASSWORD,
+    roleName: 'Single Branch Admin',
+    shortLabel: '1-Branch Admin',
+    roleGroup: 'Leadership & Admin',
+    systemRole: 'Admin',
+    policyKind: 'branch_admin',
+    branchScope: 'Nandi Toyota Whitefield',
+    branchIds: [20],
+    submodules: ['Insurance', 'Dent', 'Extended Warranty', 'Battery', 'FC', 'Emission'],
+    allowedPlatforms: ['web', 'mobile'],
+    canAssignLeads: true,
+    assignedOnly: false,
+    capabilitiesSummary: [
+      'Locked Single-Branch Admin Scope (Whitefield Only)',
+      'Dashboard, Leads, Payouts, Team, Reports & Config',
+      'Excludes Organization Settings',
     ],
   },
   {

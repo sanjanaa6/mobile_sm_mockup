@@ -11,6 +11,8 @@ import { useEmailLogin } from './useEmailLogin';
 
 const PRIMARY_QUICK_ROLES = [
   'SuperAdmin',
+  'Branch Admin',
+  'Single Branch Admin',
   'Accounts Executive',
   'Team Lead',
   'Service Advisor',

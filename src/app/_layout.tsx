@@ -21,11 +21,13 @@ function RootNavigator() {
       return () => clearTimeout(timer);
     }
     if (isAuthenticated && (currentRoute === 'login' || currentRoute === undefined)) {
-      const target = user?.roleName === 'SuperAdmin' ? '/(superadmin)/dashboard' : '/home';
+      const isAdminShell =
+        user?.policyKind === 'superadmin' || user?.policyKind === 'branch_admin';
+      const target = isAdminShell ? '/(superadmin)/dashboard' : '/home';
       const timer = setTimeout(() => router.replace(target), 0);
       return () => clearTimeout(timer);
     }
-  }, [rootNavigationState?.key, isAuthenticated, user?.roleName, segments, router]);
+  }, [rootNavigationState?.key, isAuthenticated, user?.policyKind, segments, router]);
 
   return (
     <Stack screenOptions={{ headerShown: false }}>

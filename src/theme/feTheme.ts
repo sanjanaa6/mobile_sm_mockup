@@ -1,7 +1,8 @@
 /**
- * Exact Color & Design Tokens aligned with service_metrik_fe_admin
- * - Neutral white/slate chrome with primary obsidian (#0F172A, matching --primary oklch(0.205 0 0) in index.css)
- * - Selective semantic colors ONLY for Dashboard heroes/bars & status pills
+ * Unified Lightly-Colorful Frontend Theme aligned with service_metrik_fe_admin
+ * - Primary brand accent: Indigo (#4F46E5 / soft wash #EEF2FF) from nav-main.tsx & incentives/ui.tsx
+ * - Clean light surfaces (#FFFFFF cards on #F8FAFC canvas)
+ * - Selective semantic accents for Dashboard KPIs, revenue/emerald, & status badges
  */
 export const FEColors = {
   background: '#F8FAFC',
@@ -11,13 +12,13 @@ export const FEColors = {
   border: '#E2E8F0',
   borderStrong: '#CBD5E1',
 
-  // Primary Action & Navigation Chrome matching index.css --primary
-  primary: '#0F172A',
-  primaryHover: '#1E293B',
-  primaryLight: '#334155',
-  primarySoftBg: '#F1F5F9',
-  primarySoftBorder: '#CBD5E1',
-  primaryIconBg: '#F1F5F9',
+  // Unified Primary Brand Indigo (lightly colorful frontend signature)
+  primary: '#4F46E5',
+  primaryHover: '#4338CA',
+  primaryLight: '#6366F1',
+  primarySoftBg: '#EEF2FF',
+  primarySoftBorder: '#C7D2FE',
+  primaryIconBg: '#E0E7FF',
   primaryForeground: '#FFFFFF',
 
   // Typography
@@ -26,7 +27,7 @@ export const FEColors = {
   textMuted: '#64748B',
   textSubtle: '#94A3B8',
 
-  // Semantic Pill & Dashboard Tokens (from status-flag.tsx, incentives/ui.tsx, overview sections)
+  // Subtle Semantic Pill & Dashboard Tokens (from status-flag.tsx, incentives/ui.tsx, overview sections)
   successBg: '#ECFDF5',
   successBorder: '#A7F3D0',
   successText: '#059669',
@@ -63,7 +64,7 @@ export const FEColors = {
 
   indigoBg: '#EEF2FF',
   indigoBorder: '#C7D2FE',
-  indigoText: '#4F46E5',
+  indigoText: '#4338CA',
 
   purpleBg: '#FAF5FF',
   purpleBorder: '#E9D5FF',
@@ -74,7 +75,7 @@ export const FEColors = {
   emeraldGradientStart: '#10B981',
   emeraldGradientEnd: '#0D9488',
   indigoGradientStart: '#4F46E5',
-  indigoGradientEnd: '#9333EA',
+  indigoGradientEnd: '#7C3AED',
 } as const;
 
 export const SUBMODULE_REVENUE_COLORS: Record<string, string> = {

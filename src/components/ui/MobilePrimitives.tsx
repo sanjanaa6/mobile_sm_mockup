@@ -324,7 +324,7 @@ export function ProgressBar({
   percent,
   height = 5,
   color = FEColors.primary,
-  trackColor = FEColors.muted,
+  trackColor = FEColors.primarySoftBg,
 }: {
   percent: number;
   height?: number;
@@ -391,11 +391,11 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   chipActive: {
-    backgroundColor: FEColors.primary,
-    borderColor: FEColors.primary,
+    backgroundColor: FEColors.primarySoftBg,
+    borderColor: FEColors.primarySoftBorder,
   },
   chipText: { fontSize: 12, fontWeight: '600', color: FEColors.textSecondary },
-  chipTextActive: { color: FEColors.primaryForeground },
+  chipTextActive: { color: FEColors.primaryHover, fontWeight: '700' },
   segScroll: {
     backgroundColor: FEColors.surface,
     borderBottomWidth: 1,
@@ -411,7 +411,7 @@ const styles = StyleSheet.create({
   },
   segTabActive: { borderBottomColor: FEColors.primary },
   segText: { fontSize: 12, fontWeight: '600', color: FEColors.textMuted },
-  segTextActive: { color: FEColors.textPrimary, fontWeight: '700' },
+  segTextActive: { color: FEColors.primaryHover, fontWeight: '700' },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',

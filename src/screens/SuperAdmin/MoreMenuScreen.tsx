@@ -4,7 +4,7 @@ import {
   ScreenHeader,
   StatusPill,
 } from '@/components/ui/MobilePrimitives';
-import { useSuperAdminStore } from '@/data/superAdminStore';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { logoutUser, useAuth } from '@/store/authStore';
 import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,8 +27,8 @@ function HubRow({
   title,
   subtitle,
   badge,
-  iconBg = FEColors.muted,
-  iconColor = FEColors.textPrimary,
+  iconBg = FEColors.primarySoftBg,
+  iconColor = FEColors.primary,
   onPress,
 }: HubRowProps) {
   return (
@@ -57,14 +57,21 @@ function HubRow({
 export function MoreMenuScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const store = useSuperAdminStore();
+  const { store, liveRole, branches, submodules, canAccessSettings, isSuperAdmin, scopeTitle } = useAdminScope();
 
   const activePlan = store.incentivePlans.find((p) => p.status === 'active');
   const activeVisitCount = store.purposeOfVisits.filter((p) => p.isActive).length;
 
   return (
     <View style={styles.root}>
-      <ScreenHeader title="Admin & Reports" subtitle="Configuration, governance & settings" />
+      <ScreenHeader
+        title="Admin & Reports"
+        subtitle={
+          isSuperAdmin
+            ? 'Configuration, governance & settings'
+            : `Scoped Governance · ${scopeTitle}`
+        }
+      />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         {/* Account & Org Summary Card */}
@@ -79,11 +86,11 @@ export function MoreMenuScreen() {
               <Text style={styles.profileName}>{user?.name ?? 'Sanjana'}</Text>
               <Text style={styles.profileEmail}>{user?.email ?? 'superadmin@nikhiltoyota.in'}</Text>
             </View>
-            <StatusPill label={user?.roleName ?? 'SuperAdmin'} tone="neutral" />
+            <StatusPill label={liveRole?.name ?? user?.roleName ?? 'SuperAdmin'} tone="indigo" />
           </View>
           <View style={styles.orgStrip}>
             <Text style={styles.orgStripText}>
-              Nikhil Toyota · {store.branches.length} Branches · {store.roles.length} Roles
+              Nikhil Toyota · {branches.length} Branch{branches.length === 1 ? '' : 'es'} · {submodules.length} Module{submodules.length === 1 ? '' : 's'}
             </Text>
           </View>
         </CardSurface>
@@ -115,23 +122,31 @@ export function MoreMenuScreen() {
           />
         </CardSurface>
 
-        {/* Master Settings Section */}
-        <Text style={styles.sectionLabel}>MASTER DATA & WORKFLOW SETTINGS</Text>
-        <CardSurface style={styles.groupCard}>
-          <HubRow
-            icon="list-outline"
-            title="Purpose of Visit Settings"
-            subtitle="Manage active customer visit reasons and SA/BSA visibility"
-            badge={`${activeVisitCount} active`}
-            onPress={() => router.push('/superadmin/settings')}
-          />
-        </CardSurface>
+        {/* Master Settings Section — SuperAdmin ONLY */}
+        {canAccessSettings ? (
+          <>
+            <Text style={styles.sectionLabel}>MASTER DATA & WORKFLOW SETTINGS</Text>
+            <CardSurface style={styles.groupCard}>
+              <HubRow
+                icon="list-outline"
+                title="Purpose of Visit Settings"
+                subtitle="Manage active customer visit reasons and SA/BSA visibility"
+                badge={`${activeVisitCount} active`}
+                onPress={() => router.push('/superadmin/settings')}
+              />
+            </CardSurface>
+          </>
+        ) : null}
 
         {/* Scope Notice */}
-        <CardSurface style={{ backgroundColor: FEColors.muted }}>
-          <Text style={styles.noteTitle}>SuperAdmin Scope</Text>
+        <CardSurface style={{ backgroundColor: FEColors.primarySoftBg, borderColor: FEColors.primarySoftBorder }}>
+          <Text style={styles.noteTitle}>
+            {isSuperAdmin ? 'SuperAdmin Scope' : `${liveRole?.name ?? 'Branch Admin'} Scope`}
+          </Text>
           <Text style={styles.noteBody}>
-            Full organization governance active across Dashboard, Leads, Payouts, Team Onboarding, Configuration, Incentive Reports, Audit Log, and Visit Settings.
+            {isSuperAdmin
+              ? 'Full organization governance active across Dashboard, Leads, Payouts, Team Onboarding, Configuration, Incentive Reports, Audit Log, and Visit Settings.'
+              : `Scoped access across ${branches.map((b) => b.name.replace('Nandi Toyota ', '')).join(', ')} (${submodules.map((s) => s.name).join(', ')}). Organization Settings are restricted to SuperAdmin.`}
           </Text>
         </CardSurface>
 

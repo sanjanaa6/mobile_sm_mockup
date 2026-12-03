@@ -9,14 +9,13 @@ import {
   type PillTone,
 } from '@/components/ui/MobilePrimitives';
 import {
-  ALL_SUBMODULES,
   createSavedView,
   deleteSavedView,
-  useSuperAdminStore,
   type LeadStatusKey,
   type RecommendationFilter,
   type SubmoduleName,
 } from '@/data/superAdminStore';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -30,7 +29,7 @@ const STATUS_CARDS: {
   label: string;
   accent: string;
 }[] = [
-  { key: '', label: 'Leads Generated', accent: '#0F172A' },
+  { key: '', label: 'Leads Generated', accent: '#4F46E5' },
   { key: 'Qualified', label: 'Qualified', accent: '#DC2626' },
   { key: 'Follow Up', label: 'Follow Up', accent: '#D97706' },
   { key: 'Confirmed', label: 'Confirmed', accent: '#2563EB' },
@@ -52,7 +51,14 @@ const pillTone = (s: LeadStatusKey): PillTone => {
 
 export function AllLeadsScreen() {
   const router = useRouter();
-  const store = useSuperAdminStore();
+  const {
+    store,
+    leads: scopedLeads,
+    branches: scopedBranches,
+    submodules: scopedSubmodules,
+    scopeTitle,
+    isSuperAdmin,
+  } = useAdminScope();
 
   const [activeViewId, setActiveViewId] = useState('v-all');
   const [status, setStatus] = useState<LeadStatusKey | ''>('');
@@ -87,18 +93,18 @@ export function AllLeadsScreen() {
   const hasFilters = Boolean(status || branchId || submodule || recommendation !== 'all' || search.trim());
 
   const counts = useMemo(() => {
-    const map: Record<string, number> = { '': store.leads.length };
+    const map: Record<string, number> = { '': scopedLeads.length };
     for (const st of STATUS_CARDS) {
       if (st.key) {
-        map[st.key] = store.leads.filter((l) => l.status === st.key).length;
+        map[st.key] = scopedLeads.filter((l) => l.status === st.key).length;
       }
     }
     return map;
-  }, [store.leads]);
+  }, [scopedLeads]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return store.leads.filter((l) => {
+    return scopedLeads.filter((l) => {
       if (status && l.status !== status) return false;
       if (branchId && l.branchId !== branchId) return false;
       if (submodule && l.submodule !== submodule) return false;
@@ -109,7 +115,7 @@ export function AllLeadsScreen() {
       }
       return true;
     });
-  }, [store.leads, status, branchId, submodule, recommendation, search]);
+  }, [scopedLeads, status, branchId, submodule, recommendation, search]);
 
   const handleOpenLead = (leadId: number) => {
     setClickedIds((prev) => new Set([...prev, leadId]));
@@ -132,7 +138,11 @@ export function AllLeadsScreen() {
     <View style={styles.container}>
       <ScreenHeader
         title={`All Leads (${filtered.length})`}
-        subtitle="Filter, inspect saved views, or open lead details"
+        subtitle={
+          isSuperAdmin
+            ? 'Filter, inspect saved views, or open lead details'
+            : `Scoped Leads · ${scopeTitle}`
+        }
       />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -150,10 +160,10 @@ export function AllLeadsScreen() {
                   active && styles.aggCardActive,
                 ]}
               >
-                <Text style={[styles.aggCount, active && { color: '#FFFFFF' }]}>
+                <Text style={[styles.aggCount, active && { color: FEColors.primaryHover }]}>
                   {counts[card.key] ?? 0}
                 </Text>
-                <Text style={[styles.aggLabel, active && { color: '#CBD5E1' }]}>
+                <Text style={[styles.aggLabel, active && { color: FEColors.primary }]}>
                   {card.label}
                 </Text>
               </Pressable>
@@ -275,23 +285,27 @@ export function AllLeadsScreen() {
         title="Filter Leads"
         onClose={() => setFilterOpen(false)}
       >
-        <Text style={styles.filterHeading}>Branch</Text>
-        <View style={styles.wrapRow}>
-          <FilterChip label="All" active={branchId === 0} onPress={() => setBranchId(0)} />
-          {store.branches.map((b) => (
-            <FilterChip
-              key={b.id}
-              label={b.name.replace('Nandi Toyota ', '')}
-              active={branchId === b.id}
-              onPress={() => setBranchId(b.id)}
-            />
-          ))}
-        </View>
+        {scopedBranches.length > 1 ? (
+          <>
+            <Text style={styles.filterHeading}>Branch</Text>
+            <View style={styles.wrapRow}>
+              <FilterChip label="All" active={branchId === 0} onPress={() => setBranchId(0)} />
+              {scopedBranches.map((b) => (
+                <FilterChip
+                  key={b.id}
+                  label={b.name.replace('Nandi Toyota ', '')}
+                  active={branchId === b.id}
+                  onPress={() => setBranchId(b.id)}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
 
         <Text style={styles.filterHeading}>Submodule</Text>
         <View style={styles.wrapRow}>
           <FilterChip label="All" active={submodule === ''} onPress={() => setSubmodule('')} />
-          {ALL_SUBMODULES.map((sm) => (
+          {scopedSubmodules.map((sm) => (
             <FilterChip
               key={sm.id}
               label={sm.name}
@@ -358,7 +372,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
     minWidth: 104,
   },
-  aggCardActive: { backgroundColor: FEColors.primary, borderColor: FEColors.primary },
+  aggCardActive: { backgroundColor: FEColors.primarySoftBg, borderColor: FEColors.primarySoftBorder },
   aggCount: { fontSize: 16, fontWeight: '800', color: FEColors.textPrimary },
   aggLabel: { fontSize: 11, fontWeight: '600', color: FEColors.textMuted, marginTop: 1 },
   viewChipWrap: { flexDirection: 'row', alignItems: 'center', marginRight: 2 },

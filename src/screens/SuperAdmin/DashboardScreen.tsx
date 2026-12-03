@@ -8,12 +8,11 @@ import {
   StatusPill,
 } from '@/components/ui/MobilePrimitives';
 import {
-  ALL_SUBMODULES,
-  useSuperAdminStore,
   type DatePreset,
   type RecommendationFilter,
   type SubmoduleName,
 } from '@/data/superAdminStore';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing, SUBMODULE_REVENUE_COLORS } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
@@ -29,7 +28,14 @@ const DATE_PRESETS: { key: DatePreset; label: string; mult: number }[] = [
 const formatINR = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 
 export function SuperAdminDashboardScreen() {
-  const store = useSuperAdminStore();
+  const {
+    isSuperAdmin,
+    isSingleBranchOnly,
+    scopeTitle,
+    liveRole,
+    branches: scopedBranches,
+    submodules: scopedSubmodules,
+  } = useAdminScope();
   const [datePreset, setDatePreset] = useState<DatePreset>('month');
   const [branchId, setBranchId] = useState<number>(0);
   const [submodule, setSubmodule] = useState<SubmoduleName | ''>('');
@@ -38,8 +44,11 @@ export function SuperAdminDashboardScreen() {
 
   const mult = DATE_PRESETS.find((d) => d.key === datePreset)?.mult ?? 1;
 
-  const branchOptions = store.branches;
-  const activeBranch = branchOptions.find((b) => b.id === branchId);
+  const branchOptions = scopedBranches;
+  const activeBranch =
+    isSingleBranchOnly && scopedBranches.length === 1
+      ? scopedBranches[0]
+      : branchOptions.find((b) => b.id === branchId);
 
   const handleSelectBranch = (nextId: number) => {
     setBranchId(nextId);
@@ -55,19 +64,19 @@ export function SuperAdminDashboardScreen() {
   };
 
   const metrics = useMemo(() => {
-    const branches = branchId
-      ? store.branches.filter((b) => b.id === branchId)
-      : store.branches;
+    const branches = activeBranch ? [activeBranch] : branchOptions;
+    const allowedSubSet = new Set(scopedSubmodules.map((s) => s.name));
+    const subCountRatio = Math.max(1, scopedSubmodules.length) / 6;
 
     const recFactor = recommendation === 'Live' ? 0.64 : recommendation === 'Backdated' ? 0.36 : 1;
-    const subFactor = submodule ? 0.24 : 1;
+    const subFactor = submodule ? 0.24 : subCountRatio;
 
     const qualifiedRev = Math.round(
       branches.reduce(
         (sum, b) =>
           sum +
           b.submodules
-            .filter((sm) => (!submodule ? true : sm.name === submodule))
+            .filter((sm) => allowedSubSet.has(sm.name) && (!submodule ? true : sm.name === submodule))
             .reduce((s2, sm) => s2 + sm.potentialRevenue, 0),
         0,
       ) *
@@ -98,12 +107,12 @@ export function SuperAdminDashboardScreen() {
     const confirmed = Math.round(qualifiedLeads * 0.31);
     const leadLost = Math.max(0, qualifiedLeads - followUp - outOfReach - confirmed);
 
-    const modRows = ALL_SUBMODULES.filter((sm) => (!submodule ? true : sm.name === submodule)).map(
-      (sm, idx) => {
-        const rev = Math.round(totalRev * ([0.34, 0.24, 0.16, 0.12, 0.08, 0.06][idx] ?? 0.1));
+    const modRows = scopedSubmodules
+      .filter((sm) => (!submodule ? true : sm.name === submodule))
+      .map((sm, idx) => {
+        const rev = Math.round(totalRev * ([0.34, 0.24, 0.16, 0.12, 0.08, 0.06][idx] ?? 0.14));
         return { name: sm.name, rev };
-      },
-    );
+      });
     const maxModRev = Math.max(1, ...modRows.map((m) => m.rev));
 
     return {
@@ -126,14 +135,18 @@ export function SuperAdminDashboardScreen() {
         color: SUBMODULE_REVENUE_COLORS[m.name] ?? FEColors.primary,
       })),
     };
-  }, [store.branches, branchId, submodule, recommendation, mult]);
+  }, [activeBranch, branchOptions, scopedSubmodules, submodule, recommendation, mult]);
 
   return (
     <View style={styles.container}>
       <ScreenHeader
         title="ServiceMetrik Dashboard"
-        subtitle="Monitor and manage your business metrics"
-        rightAction={<StatusPill label="Org Scope" tone="neutral" />}
+        subtitle={
+          isSuperAdmin
+            ? 'Monitor and manage your business metrics'
+            : `${liveRole?.name ?? 'Branch Admin'} · Scoped metrics`
+        }
+        rightAction={<StatusPill label={scopeTitle} tone="indigo" />}
       />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -151,11 +164,20 @@ export function SuperAdminDashboardScreen() {
 
         {/* Cascading Filters matching dashboard-filters.tsx */}
         <View style={styles.cascadeRow}>
-          <Pressable onPress={() => setPickerOpen('branch')} style={styles.cascadeBtn}>
+          <Pressable
+            onPress={() => !isSingleBranchOnly && setPickerOpen('branch')}
+            style={[styles.cascadeBtn, isSingleBranchOnly && { backgroundColor: FEColors.muted }]}
+          >
             <Text style={styles.cascadeLabel} numberOfLines={1}>
-              {activeBranch ? activeBranch.name.replace('Nandi Toyota ', '') : 'All Branches (7)'}
+              {activeBranch
+                ? activeBranch.name.replace('Nandi Toyota ', '')
+                : `Assigned Branches (${branchOptions.length})`}
             </Text>
-            <Ionicons name="chevron-down" size={14} color={FEColors.textMuted} />
+            {isSingleBranchOnly ? (
+              <Ionicons name="lock-closed-outline" size={13} color={FEColors.textMuted} />
+            ) : (
+              <Ionicons name="chevron-down" size={14} color={FEColors.textMuted} />
+            )}
           </Pressable>
 
           <Pressable onPress={() => setPickerOpen('submodule')} style={styles.cascadeBtn}>
@@ -434,7 +456,7 @@ export function SuperAdminDashboardScreen() {
           onPress={() => handleSelectBranch(0)}
           style={[styles.pickerRow, branchId === 0 && styles.pickerRowActive]}
         >
-          <Text style={styles.pickerText}>All Branches ({store.branches.length})</Text>
+          <Text style={styles.pickerText}>All Scoped Branches ({branchOptions.length})</Text>
           {branchId === 0 ? <Ionicons name="checkmark" size={18} color={FEColors.primary} /> : null}
         </Pressable>
         {branchOptions.map((b) => (
@@ -459,10 +481,10 @@ export function SuperAdminDashboardScreen() {
           onPress={() => handleSelectSubmodule('')}
           style={[styles.pickerRow, submodule === '' && styles.pickerRowActive]}
         >
-          <Text style={styles.pickerText}>All Submodules</Text>
+          <Text style={styles.pickerText}>All Scoped Modules ({scopedSubmodules.length})</Text>
           {submodule === '' ? <Ionicons name="checkmark" size={18} color={FEColors.primary} /> : null}
         </Pressable>
-        {ALL_SUBMODULES.map((sm) => (
+        {scopedSubmodules.map((sm) => (
           <Pressable
             key={sm.id}
             onPress={() => handleSelectSubmodule(sm.name)}
@@ -599,6 +621,6 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: FEColors.muted,
   },
-  pickerRowActive: { backgroundColor: FEColors.muted },
+  pickerRowActive: { backgroundColor: FEColors.primarySoftBg },
   pickerText: { fontSize: 13, fontWeight: '600', color: FEColors.textPrimary },
 });

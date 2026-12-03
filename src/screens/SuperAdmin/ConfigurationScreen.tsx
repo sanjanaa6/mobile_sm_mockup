@@ -19,12 +19,12 @@ import {
   updateLeadRuleDefault,
   updatePayoutSchedule,
   updateRoleConfig,
-  useSuperAdminStore,
   type LeadRuleRecord,
   type RoleConfigRecord,
   type SubmoduleName,
 } from '@/data/superAdminStore';
 import { type OnboardingPolicyKind, type SystemRole } from '@/data/demoAccounts';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -52,14 +52,22 @@ const POLICY_KINDS: OnboardingPolicyKind[] = [
 
 export function ConfigurationScreen() {
   const router = useRouter();
-  const store = useSuperAdminStore();
+  const {
+    store,
+    roles: scopedRoles,
+    branches: scopedBranches,
+    users: scopedUsers,
+    incentiveSwitches: scopedSwitches,
+    isSuperAdmin,
+    scopeTitle,
+  } = useAdminScope();
   const [section, setSection] = useState<ConfigSection>('roles');
 
   // Roles & Access state
-  const [selectedRoleId, setSelectedRoleId] = useState<number>(store.roles[1]?.id ?? store.roles[0]?.id ?? 1);
+  const [selectedRoleId, setSelectedRoleId] = useState<number>(scopedRoles[1]?.id ?? scopedRoles[0]?.id ?? 1);
   const selectedRole: RoleConfigRecord | undefined = useMemo(
-    () => store.roles.find((r) => r.id === selectedRoleId) ?? store.roles[0],
-    [store.roles, selectedRoleId],
+    () => scopedRoles.find((r) => r.id === selectedRoleId) ?? scopedRoles[0],
+    [scopedRoles, selectedRoleId],
   );
   const [createRoleOpen, setCreateRoleOpen] = useState(false);
   const [newRoleName, setNewRoleName] = useState('');
@@ -87,10 +95,10 @@ export function ConfigurationScreen() {
   const [overrideDays, setOverrideDays] = useState('14');
 
   useEffect(() => {
-    if (!store.roles.some((r) => r.id === selectedRoleId) && store.roles[0]) {
-      setSelectedRoleId(store.roles[0].id);
+    if (!scopedRoles.some((r) => r.id === selectedRoleId) && scopedRoles[0]) {
+      setSelectedRoleId(scopedRoles[0].id);
     }
-  }, [store.roles, selectedRoleId]);
+  }, [scopedRoles, selectedRoleId]);
 
   const toggleArrayItem = <T extends string>(arr: T[], item: T): T[] =>
     arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item];
@@ -130,7 +138,7 @@ export function ConfigurationScreen() {
   const openRuleModal = (rule: LeadRuleRecord) => {
     setEditingRule(rule);
     setRuleDefaultDraft(String(rule.defaultDays));
-    setOverrideScope(`${store.branches[0]?.name ?? 'Branch'} / ${ALL_SUBMODULES[0].name}`);
+    setOverrideScope(`${scopedBranches[0]?.name ?? 'Branch'} / ${ALL_SUBMODULES[0].name}`);
     setOverrideDays(String(rule.defaultDays));
   };
 
@@ -151,21 +159,25 @@ export function ConfigurationScreen() {
   };
 
   const filteredSwitches = useMemo(() => {
-    return store.incentiveSwitches.filter((sw) =>
+    return scopedSwitches.filter((sw) =>
       switchBranchFilter === 0 ? true : sw.branchId === switchBranchFilter,
     );
-  }, [store.incentiveSwitches, switchBranchFilter]);
+  }, [scopedSwitches, switchBranchFilter]);
 
   const affectedRoleUsers = useMemo(() => {
     if (!selectedRole) return [];
-    return store.users.filter((u) => u.roleId === selectedRole.id);
-  }, [store.users, selectedRole]);
+    return scopedUsers.filter((u) => u.roleId === selectedRole.id);
+  }, [scopedUsers, selectedRole]);
 
   return (
     <View style={styles.root}>
       <ScreenHeader
         title="Configuration Panel"
-        subtitle="Roles, incentives & lead governance"
+        subtitle={
+          isSuperAdmin
+            ? 'Roles, incentives & lead governance'
+            : `Scoped Config · ${scopeTitle}`
+        }
         onBack={() => router.back()}
       />
 
@@ -184,7 +196,7 @@ export function ConfigurationScreen() {
         {section === 'roles' ? (
           <>
             <View style={styles.rowBetween}>
-              <Text style={styles.sectionLabel}>SELECT ROLE ({store.roles.length})</Text>
+              <Text style={styles.sectionLabel}>SELECT ROLE ({scopedRoles.length})</Text>
               <ActionButton
                 label="+ Create Role"
                 variant="outline"
@@ -194,7 +206,7 @@ export function ConfigurationScreen() {
             </View>
 
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {store.roles.map((role) => (
+              {scopedRoles.map((role) => (
                 <FilterChip
                   key={role.id}
                   label={role.locked ? `${role.name} (Locked)` : role.name}
@@ -433,21 +445,23 @@ export function ConfigurationScreen() {
 
             {/* Branch & Submodule Incentive Switches */}
             <Text style={styles.sectionLabel}>BRANCH / MODULE INCENTIVE SWITCHES</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              <FilterChip
-                label="All Branches"
-                active={switchBranchFilter === 0}
-                onPress={() => setSwitchBranchFilter(0)}
-              />
-              {store.branches.map((b) => (
+            {scopedBranches.length > 1 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
                 <FilterChip
-                  key={b.id}
-                  label={b.name}
-                  active={switchBranchFilter === b.id}
-                  onPress={() => setSwitchBranchFilter(b.id)}
+                  label="All Scoped Branches"
+                  active={switchBranchFilter === 0}
+                  onPress={() => setSwitchBranchFilter(0)}
                 />
-              ))}
-            </ScrollView>
+                {scopedBranches.map((b) => (
+                  <FilterChip
+                    key={b.id}
+                    label={b.name}
+                    active={switchBranchFilter === b.id}
+                    onPress={() => setSwitchBranchFilter(b.id)}
+                  />
+                ))}
+              </ScrollView>
+            ) : null}
 
             <CardSurface style={{ padding: 0, overflow: 'hidden' }}>
               {filteredSwitches.map((sw, index) => (

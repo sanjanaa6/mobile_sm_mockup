@@ -549,6 +549,40 @@ const initialRoles: RoleConfigRecord[] = [
     onboardScope: 'none',
     contactEditScope: 'none',
   },
+  {
+    id: 17,
+    name: 'Branch Admin',
+    systemRole: 'Admin',
+    source: 'explicit',
+    locked: false,
+    platforms: ['web', 'mobile'],
+    webScreens: [...ALL_WEB_SCREENS],
+    mobileScreens: [...ALL_MOBILE_SCREENS],
+    permissions: [...ALL_CAPABILITY_PERMS],
+    policyKind: 'branch_admin',
+    branchSelection: 'multiple',
+    submoduleSelection: 'multiple',
+    reportingPolicy: 'none',
+    onboardScope: 'own',
+    contactEditScope: 'own',
+  },
+  {
+    id: 18,
+    name: 'Single Branch Admin',
+    systemRole: 'Admin',
+    source: 'explicit',
+    locked: false,
+    platforms: ['web', 'mobile'],
+    webScreens: [...ALL_WEB_SCREENS],
+    mobileScreens: [...ALL_MOBILE_SCREENS],
+    permissions: [...ALL_CAPABILITY_PERMS],
+    policyKind: 'branch_admin',
+    branchSelection: 'single',
+    submoduleSelection: 'all',
+    reportingPolicy: 'none',
+    onboardScope: 'own',
+    contactEditScope: 'own',
+  },
 ];
 
 const initialUsers: OrgUserRecord[] = DEMO_ACCOUNTS.map((acc) => ({
@@ -561,8 +595,18 @@ const initialUsers: OrgUserRecord[] = DEMO_ACCOUNTS.map((acc) => ({
   roleName: acc.roleName,
   systemRole: acc.systemRole,
   additionalRoles: [],
-  branchIds: acc.branchScope.includes('All') ? [1, 20, 21, 23, 24, 30, 31] : acc.branchScope.includes('Whitefield') ? [20] : [1],
-  submodules: acc.submoduleName ? [acc.submoduleName as SubmoduleName] : ['Insurance', 'Dent', 'Extended Warranty', 'Battery', 'FC', 'Emission'],
+  branchIds: acc.branchIds
+    ? acc.branchIds
+    : acc.branchScope.includes('All')
+      ? [1, 20, 21, 23, 24, 30, 31]
+      : acc.branchScope.includes('Whitefield')
+        ? [20]
+        : [1],
+  submodules: acc.submodules
+    ? (acc.submodules as SubmoduleName[])
+    : acc.submoduleName
+      ? [acc.submoduleName as SubmoduleName]
+      : ['Insurance', 'Dent', 'Extended Warranty', 'Battery', 'FC', 'Emission'],
   reportingToName: acc.systemRole === 'Service Advisor' ? 'Aravind Menon' : acc.systemRole === 'PIC' ? 'Ravi' : null,
   isActive: true,
 }));
@@ -784,6 +828,78 @@ const initialLeads: LeadRecord[] = [
     },
     history: [
       { id: 'h8', at: '3 days ago', actor: 'Archana', summary: 'Marked Lead Lost (completed outside)' },
+    ],
+  },
+  {
+    id: 1007,
+    registrationNumber: 'KA03WF1108',
+    make: 'Toyota',
+    model: 'Innova Crysta',
+    color: 'Super White',
+    fuelType: 'Diesel',
+    vin: 'MBJ507119900',
+    registeredDate: '2022-04-10',
+    customerName: 'Prakash Hegde',
+    customerPhone: '+919845221100',
+    customerEmail: 'prakash.hegde@gmail.com',
+    branchId: 20,
+    branchName: 'Nandi Toyota Whitefield',
+    submodule: 'Dent',
+    recommendationType: 'Live',
+    status: 'Converted',
+    purposeOfVisit: 'Body & Paint Repair',
+    createdBy: 'Darshan V L',
+    createdByRole: 'SA',
+    assignedPic: 'Madhu K',
+    potentialRevenue: 26500,
+    revenueGenerated: 25200,
+    followUpDate: null,
+    updateReason: 'Full door panel repaint billed',
+    notes: 'Left rear door denting + painting completed at Whitefield bodyshop.',
+    createdAt: 'Today, 08:30 AM',
+    submoduleDetails: {
+      'Damage Panels': 'Left Rear Door, Quarter Panel',
+      'Images Captured': '5 Angles',
+      'Estimate Amount': '₹25,200',
+    },
+    history: [
+      { id: 'h9', at: 'Today, 11:05 AM', actor: 'Madhu K', summary: 'Marked Converted with ₹25,200 revenue' },
+    ],
+  },
+  {
+    id: 1008,
+    registrationNumber: 'KA51BM6621',
+    make: 'Toyota',
+    model: 'Urban Cruiser Taisor',
+    color: 'Cafe White',
+    fuelType: 'Petrol',
+    vin: 'MBJ508443321',
+    registeredDate: '2024-06-18',
+    customerName: 'Deepika Narayanan',
+    customerPhone: '+919900887766',
+    customerEmail: 'deepika.n@gmail.com',
+    branchId: 21,
+    branchName: 'Nandi Toyota Bommanahalli',
+    submodule: 'Insurance',
+    recommendationType: 'Live',
+    status: 'Confirmed',
+    purposeOfVisit: 'Periodic Maintenance Service',
+    createdBy: 'Rajeshwari K',
+    createdByRole: 'BSA',
+    assignedPic: 'Nithya J N',
+    potentialRevenue: 21000,
+    revenueGenerated: null,
+    followUpDate: '2026-12-07',
+    updateReason: 'Policy renewal payment link sent',
+    notes: 'Customer approved Bajaj Allianz bumper-to-bumper renewal.',
+    createdAt: 'Yesterday, 05:00 PM',
+    submoduleDetails: {
+      Provider: 'Bajaj Allianz',
+      'First Party Expiry': '2026-12-14',
+      'Insurance Protect': 'Yes',
+    },
+    history: [
+      { id: 'h10', at: 'Yesterday, 05:20 PM', actor: 'Nithya J N', summary: 'Confirmed Insurance renewal plan' },
     ],
   },
 ];
@@ -1081,6 +1197,102 @@ export function getEffectiveAccountByEmail(email: string): DemoAccount | null {
   };
 }
 
+export interface ScopedAdminView {
+  liveUser: OrgUserRecord | undefined;
+  liveRole: RoleConfigRecord | undefined;
+  isSuperAdmin: boolean;
+  isScopedAdmin: boolean;
+  isSingleBranchOnly: boolean;
+  canAccessSettings: boolean;
+  scopeTitle: string;
+  branches: BranchRecord[];
+  submodules: SubmoduleDef[];
+  leads: LeadRecord[];
+  users: OrgUserRecord[];
+  roles: RoleConfigRecord[];
+  payoutPeople: PayoutPersonRecord[];
+  incentiveSwitches: IncentiveSwitchRecord[];
+}
+
+export function resolveScopedAdminData(
+  snapshot: SuperAdminState,
+  email?: string | null,
+): ScopedAdminView {
+  const cleanEmail = email?.trim().toLowerCase() ?? '';
+  const liveUser = snapshot.users.find((u) => u.email.toLowerCase() === cleanEmail);
+  const liveRole = liveUser ? snapshot.roles.find((r) => r.id === liveUser.roleId) : undefined;
+
+  const isSuperAdmin = !liveRole || liveRole.policyKind === 'superadmin' || liveRole.locked;
+  const isScopedAdmin = Boolean(liveRole && liveRole.policyKind === 'branch_admin');
+  const isSingleBranchOnly = Boolean(
+    isScopedAdmin && liveRole && (liveRole.branchSelection === 'single' || (liveUser?.branchIds.length ?? 0) === 1),
+  );
+  const canAccessSettings = isSuperAdmin;
+
+  if (isSuperAdmin || !liveUser) {
+    return {
+      liveUser,
+      liveRole,
+      isSuperAdmin: true,
+      isScopedAdmin: false,
+      isSingleBranchOnly: false,
+      canAccessSettings: true,
+      scopeTitle: `Org Scope (${snapshot.branches.length})`,
+      branches: snapshot.branches,
+      submodules: ALL_SUBMODULES,
+      leads: snapshot.leads,
+      users: snapshot.users,
+      roles: snapshot.roles,
+      payoutPeople: snapshot.payoutPeople,
+      incentiveSwitches: snapshot.incentiveSwitches,
+    };
+  }
+
+  const branchSet = new Set(liveUser.branchIds);
+  const subSet = new Set<SubmoduleName>(
+    liveUser.submodules.length > 0 ? liveUser.submodules : ALL_SUBMODULES.map((s) => s.name),
+  );
+  const scopedBranches = snapshot.branches.filter((b) => branchSet.has(b.id));
+  const scopedBranchNames = new Set(scopedBranches.map((b) => b.name));
+  const scopedSubmodules = ALL_SUBMODULES.filter((sm) => subSet.has(sm.name));
+
+  const scopeTitle =
+    scopedBranches.length === 1
+      ? scopedBranches[0].name.replace('Nandi Toyota ', '')
+      : `${scopedBranches.length} Branch · ${scopedSubmodules.length} Mod`;
+
+  return {
+    liveUser,
+    liveRole,
+    isSuperAdmin: false,
+    isScopedAdmin,
+    isSingleBranchOnly,
+    canAccessSettings: false,
+    scopeTitle,
+    branches: scopedBranches,
+    submodules: scopedSubmodules,
+    leads: snapshot.leads.filter((l) => branchSet.has(l.branchId) && subSet.has(l.submodule)),
+    users: snapshot.users.filter(
+      (u) => u.roleName !== 'SuperAdmin' && u.branchIds.some((id) => branchSet.has(id)),
+    ),
+    roles: snapshot.roles.filter((r) => !r.locked),
+    payoutPeople: snapshot.payoutPeople
+      .filter((p) => scopedBranchNames.has(p.branchName))
+      .map((p) => {
+        const filteredBreakdown = p.breakdown.filter((b) => subSet.has(b.submodule));
+        return {
+          ...p,
+          breakdown: filteredBreakdown,
+          amount: filteredBreakdown.reduce((sum, b) => sum + b.amount, 0),
+        };
+      })
+      .filter((p) => p.breakdown.length > 0),
+    incentiveSwitches: snapshot.incentiveSwitches.filter(
+      (sw) => branchSet.has(sw.branchId) && subSet.has(sw.submodule),
+    ),
+  };
+}
+
 export function useSuperAdminStore() {
   return useSyncExternalStore(
     (l) => {
@@ -1197,15 +1409,26 @@ export function addUser(input: {
   email: string;
   phone: string;
   roleId: number;
-  branchId: number;
+  branchId?: number;
+  branchIds?: number[];
   submodules: SubmoduleName[];
   reportingToName: string | null;
 }) {
   const role = state.roles.find((r) => r.id === input.roleId);
   if (!role) return;
   const uid = seq++;
+  const rawBranchIds =
+    input.branchIds && input.branchIds.length > 0
+      ? input.branchIds
+      : input.branchId !== undefined
+        ? [input.branchId]
+        : [state.branches[0]?.id ?? 1];
   const resolvedBranchIds =
-    role.branchSelection === 'organization' ? state.branches.map((b) => b.id) : [input.branchId];
+    role.branchSelection === 'organization'
+      ? state.branches.map((b) => b.id)
+      : role.branchSelection === 'single'
+        ? [rawBranchIds[0]]
+        : rawBranchIds;
   const resolvedSubmodules =
     role.submoduleSelection === 'all'
       ? ALL_SUBMODULES.map((s) => s.name)

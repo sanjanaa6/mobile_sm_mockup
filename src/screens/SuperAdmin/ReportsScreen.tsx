@@ -7,10 +7,10 @@ import {
   StatusPill,
 } from '@/components/ui/MobilePrimitives';
 import {
-  useSuperAdminStore,
   type DatePreset,
   type SubmoduleName,
 } from '@/data/superAdminStore';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -40,7 +40,7 @@ const formatINR = (amount: number) => `₹${Math.round(amount).toLocaleString('e
 
 export function ReportsScreen() {
   const router = useRouter();
-  const store = useSuperAdminStore();
+  const { branches: scopedBranches, payoutPeople: scopedPayoutPeople } = useAdminScope();
   const [tab, setTab] = useState<ReportTab>('report');
   const [dimension, setDimension] = useState<ReportDimension>('overall');
   const [datePreset, setDatePreset] = useState<DatePreset>('month');
@@ -51,21 +51,21 @@ export function ReportsScreen() {
   const basisMult = dateBasis === 'created' ? 0.94 : 1;
 
   const summaryTotals = useMemo(() => {
-    const rawEarned = store.payoutPeople.reduce((acc, p) => acc + p.amount, 0);
+    const rawEarned = scopedPayoutPeople.reduce((acc, p) => acc + p.amount, 0);
     const earned = Math.round(rawEarned * mult * basisMult);
     const qualifiedLeads = Math.max(
       1,
-      Math.round(store.payoutPeople.reduce((acc, p) => acc + p.qualifiedCount, 0) * mult * basisMult),
+      Math.round(scopedPayoutPeople.reduce((acc, p) => acc + p.qualifiedCount, 0) * mult * basisMult),
     );
     const paid = Math.round(
-      store.payoutPeople
+      scopedPayoutPeople
         .filter((p) => p.status === 'paid')
         .reduce((acc, p) => acc + p.amount, 0) *
       mult *
       basisMult,
     );
     return { earned, qualifiedLeads, paid };
-  }, [store.payoutPeople, mult, basisMult]);
+  }, [scopedPayoutPeople, mult, basisMult]);
 
   const rows = useMemo(() => {
     if (dimension === 'overall') {
@@ -73,16 +73,16 @@ export function ReportsScreen() {
         {
           id: 'all-sa',
           title: 'Service Advisors (SA)',
-          sub: 'All branches combined',
+          sub: `${scopedBranches.length} scoped branch(es)`,
           leads: Math.round(
-            store.payoutPeople
+            scopedPayoutPeople
               .filter((p) => p.roleType === 'SA')
               .reduce((a, p) => a + p.qualifiedCount, 0) *
             mult *
             basisMult,
           ),
           amount: Math.round(
-            store.payoutPeople
+            scopedPayoutPeople
               .filter((p) => p.roleType === 'SA')
               .reduce((a, p) => a + p.amount, 0) *
             mult *
@@ -92,16 +92,16 @@ export function ReportsScreen() {
         {
           id: 'all-bsa',
           title: 'Backend PICs (BSA)',
-          sub: 'All branches combined',
+          sub: `${scopedBranches.length} scoped branch(es)`,
           leads: Math.round(
-            store.payoutPeople
+            scopedPayoutPeople
               .filter((p) => p.roleType === 'BSA')
               .reduce((a, p) => a + p.qualifiedCount, 0) *
             mult *
             basisMult,
           ),
           amount: Math.round(
-            store.payoutPeople
+            scopedPayoutPeople
               .filter((p) => p.roleType === 'BSA')
               .reduce((a, p) => a + p.amount, 0) *
             mult *
@@ -112,7 +112,7 @@ export function ReportsScreen() {
     }
 
     if (dimension === 'user') {
-      return store.payoutPeople.map((p) => ({
+      return scopedPayoutPeople.map((p) => ({
         id: String(p.userId),
         title: `${p.name} (${p.empId})`,
         sub: `${p.roleType} · ${p.branchName}`,
@@ -122,8 +122,8 @@ export function ReportsScreen() {
     }
 
     if (dimension === 'branch') {
-      return store.branches.map((b) => {
-        const people = store.payoutPeople.filter((p) => p.branchName === b.name);
+      return scopedBranches.map((b) => {
+        const people = scopedPayoutPeople.filter((p) => p.branchName === b.name);
         return {
           id: String(b.id),
           title: b.name,
@@ -135,7 +135,7 @@ export function ReportsScreen() {
     }
 
     if (dimension === 'branch-user') {
-      return store.payoutPeople
+      return scopedPayoutPeople
         .slice()
         .sort((a, b) => a.branchName.localeCompare(b.branchName))
         .map((p) => ({
@@ -149,7 +149,7 @@ export function ReportsScreen() {
 
     // dimension === 'category'
     const map = new Map<SubmoduleName, { leads: number; amount: number }>();
-    store.payoutPeople.forEach((p) => {
+    scopedPayoutPeople.forEach((p) => {
       p.breakdown.forEach((b) => {
         const curr = map.get(b.submodule) ?? { leads: 0, amount: 0 };
         map.set(b.submodule, {
@@ -165,13 +165,13 @@ export function ReportsScreen() {
       leads: Math.max(1, Math.round(val.leads * mult * basisMult)),
       amount: Math.round(val.amount * mult * basisMult),
     }));
-  }, [dimension, store.payoutPeople, store.branches, mult, basisMult]);
+  }, [dimension, scopedPayoutPeople, scopedBranches, mult, basisMult]);
 
   const paymentLedger = useMemo(() => {
-    return store.payoutPeople.filter(
+    return scopedPayoutPeople.filter(
       (p) => p.status === 'paid' || p.status === 'payment_waiting' || p.status === 'approved',
     );
-  }, [store.payoutPeople]);
+  }, [scopedPayoutPeople]);
 
   const triggerSimulatedExport = (kind: string) => {
     setExportMessage(`Exported ${kind} CSV snapshot (${rows.length} rows, ${dateBasis} date basis).`);
@@ -216,15 +216,15 @@ export function ReportsScreen() {
 
         {/* Summary Strip */}
         <View style={styles.kpiRow}>
-          <CardSurface style={styles.kpiCard}>
+          <CardSurface style={[styles.kpiCard, { borderTopWidth: 2.5, borderTopColor: FEColors.primary }]}>
             <Text style={styles.kpiLabel}>TOTAL EARNED</Text>
-            <Text style={styles.kpiValue}>{formatINR(summaryTotals.earned)}</Text>
+            <Text style={[styles.kpiValue, { color: FEColors.primaryHover }]}>{formatINR(summaryTotals.earned)}</Text>
           </CardSurface>
-          <CardSurface style={styles.kpiCard}>
+          <CardSurface style={[styles.kpiCard, { borderTopWidth: 2.5, borderTopColor: FEColors.infoStrong }]}>
             <Text style={styles.kpiLabel}>QUALIFIED LEADS</Text>
             <Text style={styles.kpiValue}>{summaryTotals.qualifiedLeads}</Text>
           </CardSurface>
-          <CardSurface style={styles.kpiCard}>
+          <CardSurface style={[styles.kpiCard, { borderTopWidth: 2.5, borderTopColor: FEColors.successStrong }]}>
             <Text style={styles.kpiLabel}>SETTLED PAID</Text>
             <Text style={[styles.kpiValue, { color: FEColors.successText }]}>{formatINR(summaryTotals.paid)}</Text>
           </CardSurface>

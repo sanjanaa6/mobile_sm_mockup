@@ -7,5 +7,7 @@ export default function Index() {
   if (!isAuthenticated) {
     return <Redirect href="/login" />;
   }
-  return <Redirect href={user?.roleName === 'SuperAdmin' ? '/(superadmin)/dashboard' : '/home'} />;
+  const isAdminShell =
+    user?.policyKind === 'superadmin' || user?.policyKind === 'branch_admin';
+  return <Redirect href={isAdminShell ? '/(superadmin)/dashboard' : '/home'} />;
 }

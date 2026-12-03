@@ -9,8 +9,8 @@ import {
 import {
   addPurposeOfVisit,
   togglePurposeOfVisit,
-  useSuperAdminStore,
 } from '@/data/superAdminStore';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -18,7 +18,7 @@ import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-nat
 
 export function SettingsScreen() {
   const router = useRouter();
-  const store = useSuperAdminStore();
+  const { store, canAccessSettings, liveRole } = useAdminScope();
   const [modalOpen, setModalOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [visibleTo, setVisibleTo] = useState<'Both' | 'SA' | 'BSA'>('Both');
@@ -30,6 +30,26 @@ export function SettingsScreen() {
     setVisibleTo('Both');
     setModalOpen(false);
   };
+
+  if (!canAccessSettings) {
+    return (
+      <View style={styles.root}>
+        <ScreenHeader
+          title="Settings Restricted"
+          subtitle={`${liveRole?.name ?? 'Branch Admin'} cannot access Org Settings`}
+          onBack={() => router.back()}
+        />
+        <View style={{ padding: FESpacing.lg, gap: 12 }}>
+          <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
+              Purpose of Visit Settings is restricted to SuperAdmin only.
+            </Text>
+          </CardSurface>
+          <ActionButton label="Go Back" variant="outline" onPress={() => router.back()} />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
