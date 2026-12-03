@@ -1,25 +1,11 @@
-import { useAuth } from '@/hooks/useAuth';
+import { useAuth } from '@/store/authStore';
 import { Redirect } from 'expo-router';
-import { ActivityIndicator, View } from 'react-native';
+import React from 'react';
 
 export default function Index() {
-  const { user, isAuthenticated, isLoading } = useAuth();
-
-  if (isLoading) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" />
-      </View>
-    );
+  const { isAuthenticated, user } = useAuth();
+  if (!isAuthenticated) {
+    return <Redirect href="/login" />;
   }
-
-  if (isAuthenticated) {
-    const role = user?.role;
-    if (role === 'Secondary PIC' || role === 'Branch PIC' || role === 'Team Lead') {
-      return <Redirect href="/(tabs)/role-workspace" />;
-    }
-    return <Redirect href="/(tabs)/dashboard" />;
-  }
-
-  return <Redirect href="/login" />;
+  return <Redirect href={user?.roleName === 'SuperAdmin' ? '/(superadmin)/dashboard' : '/home'} />;
 }

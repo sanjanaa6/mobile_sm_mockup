@@ -1,82 +1,54 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { GluestackUIProvider } from '@gluestack-ui/themed';
 import { Stack, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import 'react-native-reanimated';
+import React, { useEffect } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useAuth } from '@/store/authStore';
+import { config } from '../../gluestack-ui.config';
 
-import { useColorScheme } from '@/hooks/use-color-scheme';
-import { useAuth, useAuthListener } from '@/hooks/useAuth';
-import { useTokenRefresh } from '@/hooks/useTokenRefresh';
-import ErrorBoundary from '@/shared/components/ErrorBoundary';
-import OfflineBanner from '@/shared/components/OfflineBanner';
-import { AppProviders } from '@app/providers';
-
-function RootLayoutNav() {
-  const colorScheme = useColorScheme();
+function RootNavigator() {
+  const { isAuthenticated, user } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   const rootNavigationState = useRootNavigationState();
-  const { user, isAuthenticated, isLoading } = useAuth();
 
-  // Handle auth-based navigation only after the root navigator has mounted
   useEffect(() => {
-    if (!rootNavigationState?.key || isLoading) return;
+    if (!rootNavigationState?.key) return;
 
-    const segment = segments[0] as string | undefined;
-    const inAuthGroup = segment === '(tabs)' || segment === '(drawer)';
-    const inLoginSignup = segment === 'login' || segment === 'signup';
-
-    if (!isAuthenticated && inAuthGroup) {
+    const currentRoute = segments[0] as string | undefined;
+    if (!isAuthenticated && currentRoute !== 'login') {
       const timer = setTimeout(() => router.replace('/login'), 0);
       return () => clearTimeout(timer);
     }
-    if (isAuthenticated && inLoginSignup) {
-      const role = user?.role;
-      const timer = setTimeout(() => {
-        if (role === 'Secondary PIC' || role === 'Branch PIC' || role === 'Team Lead') {
-          router.replace('/(tabs)/role-workspace' as any);
-        } else {
-          router.replace('/(tabs)/dashboard');
-        }
-      }, 0);
+    if (isAuthenticated && (currentRoute === 'login' || currentRoute === undefined)) {
+      const target = user?.roleName === 'SuperAdmin' ? '/(superadmin)/dashboard' : '/home';
+      const timer = setTimeout(() => router.replace(target), 0);
       return () => clearTimeout(timer);
     }
-  }, [rootNavigationState?.key, isAuthenticated, isLoading, segments, router, user?.role]);
+  }, [rootNavigationState?.key, isAuthenticated, user?.roleName, segments, router]);
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <OfflineBanner />
-      <Stack>
-        <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="signup" options={{ headerShown: false }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
-        <Stack.Screen name="lead-editor" options={{ headerShown: false }} />
-        <Stack.Screen 
-          name="vehicle-details" 
-          options={{ 
-            headerShown: false,
-          }} 
-        />
-      </Stack>
-      <StatusBar style="auto" />
-    </ThemeProvider>
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen name="login" />
+      <Stack.Screen name="home" />
+      <Stack.Screen name="(superadmin)" />
+      <Stack.Screen name="superadmin/lead-details" />
+      <Stack.Screen name="superadmin/configuration" />
+      <Stack.Screen name="superadmin/reports" />
+      <Stack.Screen name="superadmin/audit-log" />
+      <Stack.Screen name="superadmin/settings" />
+    </Stack>
   );
 }
 
 export default function RootLayout() {
-  // Initialize auth listener at root level
-  useAuthListener();
-  
-  // Initialize proactive token refresh
-  useTokenRefresh();
-
   return (
-    <ErrorBoundary>
-      <AppProviders>
-        <RootLayoutNav />
-      </AppProviders>
-    </ErrorBoundary>
+    <SafeAreaProvider>
+      <GluestackUIProvider config={config}>
+        <RootNavigator />
+        <StatusBar style="dark" />
+      </GluestackUIProvider>
+    </SafeAreaProvider>
   );
 }

@@ -1,0 +1,402 @@
+import {
+  ActionButton,
+  BottomSheetModal,
+  CardSurface,
+  FilterChip,
+  ScreenHeader,
+  SearchField,
+  StatusPill,
+  type PillTone,
+} from '@/components/ui/MobilePrimitives';
+import {
+  ALL_SUBMODULES,
+  createSavedView,
+  deleteSavedView,
+  useSuperAdminStore,
+  type LeadStatusKey,
+  type RecommendationFilter,
+  type SubmoduleName,
+} from '@/data/superAdminStore';
+import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+
+const formatINR = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+
+const STATUS_CARDS: {
+  key: LeadStatusKey | '';
+  label: string;
+  accent: string;
+}[] = [
+  { key: '', label: 'Leads Generated', accent: '#0F172A' },
+  { key: 'Qualified', label: 'Qualified', accent: '#DC2626' },
+  { key: 'Follow Up', label: 'Follow Up', accent: '#D97706' },
+  { key: 'Confirmed', label: 'Confirmed', accent: '#2563EB' },
+  { key: 'Converted', label: 'Converted', accent: '#059669' },
+  { key: 'Lead Lost', label: 'Lead Lost', accent: '#E11D48' },
+  { key: 'Closed', label: 'Closed', accent: '#64748B' },
+];
+
+const pillTone = (s: LeadStatusKey): PillTone => {
+  if (s === 'Qualified') return 'red';
+  if (s === 'Follow Up') return 'orange';
+  if (s === 'Confirmed') return 'emerald';
+  if (s === 'Converted') return 'teal';
+  if (s === 'Cold') return 'blue';
+  if (s === 'Out of Reach') return 'indigo';
+  if (s === 'Lead Lost' || s === 'Closed') return 'rose';
+  return 'neutral';
+};
+
+export function AllLeadsScreen() {
+  const router = useRouter();
+  const store = useSuperAdminStore();
+
+  const [activeViewId, setActiveViewId] = useState('v-all');
+  const [status, setStatus] = useState<LeadStatusKey | ''>('');
+  const [branchId, setBranchId] = useState<number>(0);
+  const [submodule, setSubmodule] = useState<SubmoduleName | ''>('');
+  const [recommendation, setRecommendation] = useState<RecommendationFilter>('all');
+  const [search, setSearch] = useState('');
+  const [clickedIds, setClickedIds] = useState<Set<number>>(new Set());
+
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [saveViewOpen, setSaveViewOpen] = useState(false);
+  const [viewName, setViewName] = useState('');
+
+  const applyView = (viewId: string) => {
+    setActiveViewId(viewId);
+    const v = store.savedViews.find((x) => x.id === viewId);
+    if (!v) return;
+    setStatus(v.status);
+    setSubmodule(v.submodule);
+    setRecommendation(v.recommendation);
+  };
+
+  const resetAll = () => {
+    setActiveViewId('v-all');
+    setStatus('');
+    setBranchId(0);
+    setSubmodule('');
+    setRecommendation('all');
+    setSearch('');
+  };
+
+  const hasFilters = Boolean(status || branchId || submodule || recommendation !== 'all' || search.trim());
+
+  const counts = useMemo(() => {
+    const map: Record<string, number> = { '': store.leads.length };
+    for (const st of STATUS_CARDS) {
+      if (st.key) {
+        map[st.key] = store.leads.filter((l) => l.status === st.key).length;
+      }
+    }
+    return map;
+  }, [store.leads]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return store.leads.filter((l) => {
+      if (status && l.status !== status) return false;
+      if (branchId && l.branchId !== branchId) return false;
+      if (submodule && l.submodule !== submodule) return false;
+      if (recommendation !== 'all' && l.recommendationType !== recommendation) return false;
+      if (q) {
+        const hay = `${l.registrationNumber} ${l.customerName} ${l.model} ${l.submodule} ${l.createdBy}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [store.leads, status, branchId, submodule, recommendation, search]);
+
+  const handleOpenLead = (leadId: number) => {
+    setClickedIds((prev) => new Set([...prev, leadId]));
+    router.push({ pathname: '/superadmin/lead-details', params: { id: String(leadId) } } as any);
+  };
+
+  const handleCreateView = () => {
+    if (!viewName.trim()) return;
+    createSavedView({
+      name: viewName.trim(),
+      status,
+      submodule,
+      recommendation,
+    });
+    setViewName('');
+    setSaveViewOpen(false);
+  };
+
+  return (
+    <View style={styles.container}>
+      <ScreenHeader
+        title={`All Leads (${filtered.length})`}
+        subtitle="Filter, inspect saved views, or open lead details"
+      />
+
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {/* Clean White Summary Cards with subtle top indicator bar */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll}>
+          {STATUS_CARDS.map((card) => {
+            const active = status === card.key;
+            return (
+              <Pressable
+                key={card.label}
+                onPress={() => setStatus(active && card.key !== '' ? '' : card.key)}
+                style={[
+                  styles.aggCard,
+                  { borderTopWidth: 2.5, borderTopColor: card.accent },
+                  active && styles.aggCardActive,
+                ]}
+              >
+                <Text style={[styles.aggCount, active && { color: '#FFFFFF' }]}>
+                  {counts[card.key] ?? 0}
+                </Text>
+                <Text style={[styles.aggLabel, active && { color: '#CBD5E1' }]}>
+                  {card.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* Saved Views Tabs */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll}>
+          {store.savedViews.map((v) => (
+            <View key={v.id} style={styles.viewChipWrap}>
+              <FilterChip
+                label={v.name}
+                active={activeViewId === v.id}
+                onPress={() => applyView(v.id)}
+              />
+              {v.id !== 'v-all' ? (
+                <Pressable
+                  onPress={() => {
+                    deleteSavedView(v.id);
+                    if (activeViewId === v.id) resetAll();
+                  }}
+                  style={styles.delViewBtn}
+                  hitSlop={6}
+                >
+                  <Ionicons name="close" size={11} color={FEColors.textMuted} />
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
+          <Pressable onPress={() => setSaveViewOpen(true)} style={styles.addViewBtn}>
+            <Ionicons name="add" size={14} color={FEColors.textPrimary} />
+            <Text style={styles.addViewText}>Save View</Text>
+          </Pressable>
+        </ScrollView>
+
+        {/* Search + Filter & Reset */}
+        <SearchField
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search vehicle number or customer name..."
+        />
+
+        <View style={styles.toolbarRow}>
+          <ActionButton
+            label="Filters"
+            icon="options-outline"
+            variant="outline"
+            onPress={() => setFilterOpen(true)}
+            style={{ flex: 1 }}
+          />
+          {hasFilters ? (
+            <ActionButton
+              label="Reset"
+              icon="refresh-outline"
+              variant="danger"
+              onPress={resetAll}
+            />
+          ) : null}
+        </View>
+
+        {/* Lead List */}
+        {filtered.length === 0 ? (
+          <CardSurface>
+            <Text style={styles.emptyText}>No leads match the current filters.</Text>
+          </CardSurface>
+        ) : (
+          filtered.map((lead) => {
+            const visited = clickedIds.has(lead.id);
+            return (
+              <Pressable key={lead.id} onPress={() => handleOpenLead(lead.id)}>
+                <CardSurface style={[styles.leadCard, visited && styles.leadCardVisited]}>
+                  <View style={styles.rowBetween}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.leadTitle}>
+                        {lead.registrationNumber} · {lead.model}
+                      </Text>
+                      <Text style={styles.leadSub}>
+                        #{lead.id} · {lead.customerName} ({lead.customerPhone})
+                      </Text>
+                    </View>
+                    <StatusPill label={lead.status} tone={pillTone(lead.status)} />
+                  </View>
+
+                  <View style={styles.metaRow}>
+                    <StatusPill label={lead.submodule} tone="neutral" />
+                    <StatusPill label={lead.recommendationType} tone="neutral" />
+                    <Text style={styles.branchText} numberOfLines={1}>
+                      {lead.branchName.replace('Nandi Toyota ', '')}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.rowBetween, styles.cardFooter]}>
+                    <Text style={styles.sourceText}>
+                      {lead.createdByRole}: {lead.createdBy}
+                      {lead.assignedPic ? ` -> ${lead.assignedPic}` : ''}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.revText,
+                        lead.revenueGenerated ? { color: FEColors.successText } : undefined,
+                      ]}
+                    >
+                      {lead.revenueGenerated
+                        ? formatINR(lead.revenueGenerated)
+                        : `Est. ${formatINR(lead.potentialRevenue)}`}
+                    </Text>
+                  </View>
+                </CardSurface>
+              </Pressable>
+            );
+          })
+        )}
+      </ScrollView>
+
+      {/* Filter Bottom Sheet */}
+      <BottomSheetModal
+        visible={filterOpen}
+        title="Filter Leads"
+        onClose={() => setFilterOpen(false)}
+      >
+        <Text style={styles.filterHeading}>Branch</Text>
+        <View style={styles.wrapRow}>
+          <FilterChip label="All" active={branchId === 0} onPress={() => setBranchId(0)} />
+          {store.branches.map((b) => (
+            <FilterChip
+              key={b.id}
+              label={b.name.replace('Nandi Toyota ', '')}
+              active={branchId === b.id}
+              onPress={() => setBranchId(b.id)}
+            />
+          ))}
+        </View>
+
+        <Text style={styles.filterHeading}>Submodule</Text>
+        <View style={styles.wrapRow}>
+          <FilterChip label="All" active={submodule === ''} onPress={() => setSubmodule('')} />
+          {ALL_SUBMODULES.map((sm) => (
+            <FilterChip
+              key={sm.id}
+              label={sm.name}
+              active={submodule === sm.name}
+              onPress={() => setSubmodule(sm.name)}
+            />
+          ))}
+        </View>
+
+        <Text style={styles.filterHeading}>Recommendation</Text>
+        <View style={styles.wrapRow}>
+          {(['all', 'Live', 'Backdated'] as const).map((r) => (
+            <FilterChip
+              key={r}
+              label={r === 'all' ? 'All' : r}
+              active={recommendation === r}
+              onPress={() => setRecommendation(r)}
+            />
+          ))}
+        </View>
+
+        <ActionButton
+          label="Apply Filters"
+          onPress={() => setFilterOpen(false)}
+          style={{ marginTop: 14, marginBottom: 16 }}
+        />
+      </BottomSheetModal>
+
+      {/* Save View Modal */}
+      <BottomSheetModal
+        visible={saveViewOpen}
+        title="Save Custom Filter View"
+        subtitle="Saves current status, submodule & recommendation filters"
+        onClose={() => setSaveViewOpen(false)}
+      >
+        <TextInput
+          value={viewName}
+          onChangeText={setViewName}
+          placeholder="View name (e.g., Hosur Road Pending)"
+          placeholderTextColor={FEColors.textSubtle}
+          style={styles.input}
+        />
+        <ActionButton
+          label="Save View"
+          onPress={handleCreateView}
+          style={{ marginTop: 12, marginBottom: 16 }}
+        />
+      </BottomSheetModal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: FEColors.background },
+  scroll: { padding: FESpacing.lg, paddingBottom: 32, gap: 10 },
+  rowScroll: { flexGrow: 0 },
+  aggCard: {
+    backgroundColor: FEColors.surface,
+    borderWidth: 1,
+    borderColor: FEColors.border,
+    borderRadius: FERadius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginRight: 8,
+    minWidth: 104,
+  },
+  aggCardActive: { backgroundColor: FEColors.primary, borderColor: FEColors.primary },
+  aggCount: { fontSize: 16, fontWeight: '800', color: FEColors.textPrimary },
+  aggLabel: { fontSize: 11, fontWeight: '600', color: FEColors.textMuted, marginTop: 1 },
+  viewChipWrap: { flexDirection: 'row', alignItems: 'center', marginRight: 2 },
+  delViewBtn: { marginLeft: -4, marginRight: 6, padding: 3 },
+  addViewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: FEColors.borderStrong,
+    borderRadius: FERadius.full,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: FEColors.surface,
+  },
+  addViewText: { fontSize: 11, fontWeight: '600', color: FEColors.textPrimary },
+  toolbarRow: { flexDirection: 'row', gap: 8 },
+  emptyText: { fontSize: 13, color: FEColors.textMuted, textAlign: 'center', paddingVertical: 14 },
+  leadCard: { gap: 8 },
+  leadCardVisited: { borderLeftWidth: 3, borderLeftColor: FEColors.primary },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  leadTitle: { fontSize: 14, fontWeight: '700', color: FEColors.textPrimary },
+  leadSub: { fontSize: 12, color: FEColors.textMuted, marginTop: 2 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  branchText: { fontSize: 11, color: FEColors.textMuted, marginLeft: 'auto' },
+  cardFooter: { borderTopWidth: 1, borderTopColor: FEColors.border, paddingTop: 8 },
+  sourceText: { fontSize: 11, color: FEColors.textSecondary },
+  revText: { fontSize: 13, fontWeight: '700', color: FEColors.textPrimary },
+  filterHeading: { fontSize: 12, fontWeight: '700', color: FEColors.textSecondary, marginTop: 10, marginBottom: 6 },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  input: {
+    borderWidth: 1,
+    borderColor: FEColors.border,
+    borderRadius: FERadius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: FEColors.textPrimary,
+  },
+});
