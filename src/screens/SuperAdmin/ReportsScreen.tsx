@@ -40,7 +40,7 @@ const formatINR = (amount: number) => `₹${Math.round(amount).toLocaleString('e
 
 export function ReportsScreen() {
   const router = useRouter();
-  const { branches: scopedBranches, payoutPeople: scopedPayoutPeople } = useAdminScope();
+  const { capabilities, branches: scopedBranches, payoutPeople: scopedPayoutPeople } = useAdminScope();
   const [tab, setTab] = useState<ReportTab>('report');
   const [dimension, setDimension] = useState<ReportDimension>('overall');
   const [datePreset, setDatePreset] = useState<DatePreset>('month');
@@ -176,6 +176,21 @@ export function ReportsScreen() {
   const triggerSimulatedExport = (kind: string) => {
     setExportMessage(`Exported ${kind} CSV snapshot (${rows.length} rows, ${dateBasis} date basis).`);
   };
+
+  if (!capabilities.screens.incentiveReports) {
+    return (
+      <View style={styles.root}>
+        <ScreenHeader title="Reports Restricted" subtitle="Access not enabled" onBack={() => router.back()} />
+        <View style={{ padding: FESpacing.lg }}>
+          <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
+              Incentive Reports is not enabled for this role.
+            </Text>
+          </CardSurface>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>

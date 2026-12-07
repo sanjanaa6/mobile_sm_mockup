@@ -6,6 +6,7 @@ import {
   StatusPill,
 } from '@/components/ui/MobilePrimitives';
 import { useSuperAdminStore, type AuditLogRecord } from '@/data/superAdminStore';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FESpacing } from '@/theme/feTheme';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
@@ -24,6 +25,7 @@ const CATEGORY_TABS: { key: CategoryFilter; label: string }[] = [
 export function AuditLogScreen() {
   const router = useRouter();
   const store = useSuperAdminStore();
+  const { capabilities } = useAdminScope();
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [search, setSearch] = useState('');
 
@@ -39,6 +41,21 @@ export function AuditLogScreen() {
       );
     });
   }, [store.auditLogs, category, search]);
+
+  if (!capabilities.screens.auditLog) {
+    return (
+      <View style={styles.root}>
+        <ScreenHeader title="Audit Log Restricted" subtitle="Access not enabled" onBack={() => router.back()} />
+        <View style={{ padding: FESpacing.lg }}>
+          <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
+              Audit Log is not enabled for this role.
+            </Text>
+          </CardSurface>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>

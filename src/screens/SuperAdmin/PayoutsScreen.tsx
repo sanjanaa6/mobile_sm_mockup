@@ -31,16 +31,17 @@ const STATUS_META: Record<
   PayoutStatusKey,
   { label: string; tone: PillTone; bg: string; border: string; ink: string }
 > = {
-  to_be_paid: { label: 'To Be Paid', tone: 'neutral', bg: '#F8FAFC', border: '#CBD5E1', ink: '#334155' },
-  requested: { label: 'Requested', tone: 'amber', bg: '#FFFBEB', border: '#FDE68A', ink: '#B45309' },
-  approved: { label: 'Approved', tone: 'blue', bg: '#EFF6FF', border: '#BFDBFE', ink: '#1D4ED8' },
-  payment_waiting: { label: 'Payment Waiting', tone: 'indigo', bg: '#EEF2FF', border: '#C7D2FE', ink: '#4338CA' },
+  to_be_paid: { label: 'Ready to request', tone: 'neutral', bg: '#F8FAFC', border: '#CBD5E1', ink: '#334155' },
+  requested: { label: 'Awaiting approval', tone: 'amber', bg: '#FFFBEB', border: '#FDE68A', ink: '#B45309' },
+  approved: { label: 'Approved for payment', tone: 'blue', bg: '#EFF6FF', border: '#BFDBFE', ink: '#1D4ED8' },
+  payment_waiting: { label: 'Sent for payment', tone: 'indigo', bg: '#EEF2FF', border: '#C7D2FE', ink: '#4338CA' },
   paid: { label: 'Paid', tone: 'emerald', bg: '#ECFDF5', border: '#A7F3D0', ink: '#047857' },
   rejected: { label: 'Rejected', tone: 'red', bg: '#FEF2F2', border: '#FECACA', ink: '#B91C1C' },
 };
 
 export function PayoutsScreen() {
-  const { store, payoutPeople: scopedPayoutPeople } = useAdminScope();
+  const { store, capabilities, payoutPeople: scopedPayoutPeople, isSuperAdmin, liveRole } = useAdminScope();
+  const canDismissPreparedRun = isSuperAdmin || liveRole?.systemRole === 'Finance';
   const [activeTab, setActiveTab] = useState<PayoutTab>('prepare');
   const [guideOpen, setGuideOpen] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
@@ -219,6 +220,33 @@ export function PayoutsScreen() {
     );
   };
 
+  const queueItems: { key: PayoutTab; label: string }[] = [
+    ...(capabilities.payoutsSubmit ? [{ key: 'prepare' as const, label: `Prepare (${prepareList.length})` }] : []),
+    ...(capabilities.payoutsSubmit || capabilities.payoutsDecide
+      ? [{ key: 'review' as const, label: `Review (${reviewList.length})` }]
+      : []),
+    ...(capabilities.payoutsExport || capabilities.payoutsSettle
+      ? [{ key: 'confirm' as const, label: `Confirm (${confirmList.length})` }]
+      : []),
+    { key: 'overview' as const, label: `Overview (${scopedPayoutPeople.length})` },
+  ];
+  const resolvedTab = queueItems.some((q) => q.key === activeTab) ? activeTab : queueItems[0].key;
+
+  if (!capabilities.screens.incentivePayouts) {
+    return (
+      <View style={styles.root}>
+        <ScreenHeader title="Payouts Restricted" subtitle="Access not enabled for this role" />
+        <View style={{ padding: FESpacing.lg }}>
+          <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
+              Incentive Payouts is not available for this role.
+            </Text>
+          </CardSurface>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.root}>
       <ScreenHeader
@@ -241,10 +269,12 @@ export function PayoutsScreen() {
                 <Text style={[styles.dismissText, { color: FEColors.primary }]}>Hide</Text>
               </Pressable>
             </View>
-            <View style={{ gap: 8, marginTop: 6 }}>
-              <Text style={styles.guideStep}>1. Prepare: Review accrued payouts & submit eligible periods for approval.</Text>
-              <Text style={styles.guideStep}>2. Review: Approve or reject requests with an audit note.</Text>
-              <Text style={styles.guideStep}>3. Confirm: Export payment sheet (Payment Waiting), then enter bank UTR to mark Paid.</Text>
+            <View style={{ gap: 6, marginTop: 6 }}>
+              <Text style={styles.guideStep}>1. Earned: Automatic when a lead qualifies (voided if Cold/Lead Lost before approval).</Text>
+              <Text style={styles.guideStep}>2. Request: Select period & people in Prepare payouts, then submit for approval.</Text>
+              <Text style={styles.guideStep}>3. Review: Approver verifies and clicks Approve (note required) or Reject.</Text>
+              <Text style={styles.guideStep}>4. Send (Optional): Export payout sheet and mark approved requests as Sent for payment.</Text>
+              <Text style={styles.guideStep}>5. Pay: Confirm bank transfer UTR reference to move status to Paid.</Text>
             </View>
           </CardSurface>
         ) : null}
@@ -260,50 +290,56 @@ export function PayoutsScreen() {
         ) : null}
 
         <SegmentedTabs<PayoutTab>
-          value={activeTab}
+          value={resolvedTab}
           onChange={setActiveTab}
-          items={[
-            { key: 'prepare', label: `Prepare (${prepareList.length})` },
-            { key: 'review', label: `Review (${reviewList.length})` },
-            { key: 'confirm', label: `Confirm (${confirmList.length})` },
-            { key: 'overview', label: `Overview (${scopedPayoutPeople.length})` },
-          ]}
+          items={queueItems}
         />
 
-        {activeTab === 'prepare' ? (
+        {resolvedTab === 'prepare' ? (
           <>
-            {store.preparedRuns.length > 0 ? (
+            {store.preparedRuns.length > 0 && (isSuperAdmin || prepareList.length > 0) ? (
               <View style={{ gap: 8 }}>
                 <Text style={styles.sectionLabel}>PREPARED ACCRUAL PERIODS</Text>
-                {store.preparedRuns.map((run) => (
-                  <CardSurface key={run.id} style={{ gap: 8 }}>
-                    <View style={styles.runTopRow}>
-                      <View>
-                        <Text style={styles.runDates}>
-                          {run.periodFrom} - {run.periodTo}
-                        </Text>
-                        <Text style={styles.personSub}>
-                          {run.eligibleUsers} users · {run.eligibleLeads} qualified leads
-                        </Text>
+                {store.preparedRuns.map((run) => {
+                  const displayUsers = isSuperAdmin ? run.eligibleUsers : prepareList.length;
+                  const displayLeads = isSuperAdmin
+                    ? run.eligibleLeads
+                    : prepareList.reduce((sum, p) => sum + p.qualifiedCount, 0);
+                  const displayAmount = isSuperAdmin
+                    ? run.eligibleAmount
+                    : prepareList.reduce((sum, p) => sum + p.amount, 0);
+                  return (
+                    <CardSurface key={run.id} style={{ gap: 8 }}>
+                      <View style={styles.runTopRow}>
+                        <View>
+                          <Text style={styles.runDates}>
+                            {run.periodFrom} - {run.periodTo}
+                          </Text>
+                          <Text style={styles.personSub}>
+                            {displayUsers} users · {displayLeads} qualified leads
+                          </Text>
+                        </View>
+                        <Text style={styles.personAmount}>{formatINR(displayAmount)}</Text>
                       </View>
-                      <Text style={styles.personAmount}>{formatINR(run.eligibleAmount)}</Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <ActionButton
-                        label="Select All Eligible"
-                        variant="outline"
-                        onPress={() => setSelectedPrepareIds(prepareList.map((p) => p.userId))}
-                        style={{ flex: 1, paddingVertical: 7 }}
-                      />
-                      <ActionButton
-                        label="Dismiss"
-                        variant="outline"
-                        onPress={() => dismissPreparedRun(run.id)}
-                        style={{ paddingVertical: 7, paddingHorizontal: 14 }}
-                      />
-                    </View>
-                  </CardSurface>
-                ))}
+                      <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <ActionButton
+                          label="Select All Eligible"
+                          variant="outline"
+                          onPress={() => setSelectedPrepareIds(prepareList.map((p) => p.userId))}
+                          style={{ flex: 1, paddingVertical: 7 }}
+                        />
+                        {canDismissPreparedRun ? (
+                          <ActionButton
+                            label="Dismiss"
+                            variant="outline"
+                            onPress={() => dismissPreparedRun(run.id)}
+                            style={{ paddingVertical: 7, paddingHorizontal: 14 }}
+                          />
+                        ) : null}
+                      </View>
+                    </CardSurface>
+                  );
+                })}
               </View>
             ) : null}
 
@@ -360,7 +396,7 @@ export function PayoutsScreen() {
           </>
         ) : null}
 
-        {activeTab === 'review' ? (
+        {resolvedTab === 'review' ? (
           <>
             {reviewList.length > 0 ? (
               <CardSurface style={{ gap: 10 }}>
@@ -372,31 +408,35 @@ export function PayoutsScreen() {
                   placeholderTextColor={FEColors.textSubtle}
                   style={styles.textInput}
                 />
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <ActionButton
-                    label={`Approve (${selectedReviewIds.length || reviewList.length})`}
-                    onPress={() =>
-                      handleApproveReview(
-                        selectedReviewIds.length > 0
-                          ? selectedReviewIds
-                          : reviewList.map((p) => p.userId),
-                      )
-                    }
-                    style={{ flex: 1 }}
-                  />
-                  <ActionButton
-                    label={`Reject (${selectedReviewIds.length || reviewList.length})`}
-                    variant="danger"
-                    onPress={() =>
-                      setRejectModalIds(
-                        selectedReviewIds.length > 0
-                          ? selectedReviewIds
-                          : reviewList.map((p) => p.userId),
-                      )
-                    }
-                    style={{ flex: 1 }}
-                  />
-                </View>
+                {capabilities.payoutsDecide ? (
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <ActionButton
+                      label={`Approve (${selectedReviewIds.length || reviewList.length})`}
+                      onPress={() =>
+                        handleApproveReview(
+                          selectedReviewIds.length > 0
+                            ? selectedReviewIds
+                            : reviewList.map((p) => p.userId),
+                        )
+                      }
+                      style={{ flex: 1 }}
+                    />
+                    <ActionButton
+                      label={`Reject (${selectedReviewIds.length || reviewList.length})`}
+                      variant="danger"
+                      onPress={() =>
+                        setRejectModalIds(
+                          selectedReviewIds.length > 0
+                            ? selectedReviewIds
+                            : reviewList.map((p) => p.userId),
+                        )
+                      }
+                      style={{ flex: 1 }}
+                    />
+                  </View>
+                ) : (
+                  <Text style={styles.personSub}>Read-only review queue (requires approve permission to decide).</Text>
+                )}
               </CardSurface>
             ) : null}
 
@@ -412,27 +452,29 @@ export function PayoutsScreen() {
                   true,
                   selectedReviewIds.includes(p.userId),
                   () => toggleId(selectedReviewIds, setSelectedReviewIds, p.userId),
-                  <View style={styles.rowActions}>
-                    <ActionButton
-                      label="Approve"
-                      variant="outline"
-                      onPress={() => handleApproveReview([p.userId])}
-                      style={{ flex: 1, paddingVertical: 7 }}
-                    />
-                    <ActionButton
-                      label="Reject"
-                      variant="danger"
-                      onPress={() => setRejectModalIds([p.userId])}
-                      style={{ flex: 1, paddingVertical: 7 }}
-                    />
-                  </View>,
+                  capabilities.payoutsDecide ? (
+                    <View style={styles.rowActions}>
+                      <ActionButton
+                        label="Approve"
+                        variant="outline"
+                        onPress={() => handleApproveReview([p.userId])}
+                        style={{ flex: 1, paddingVertical: 7 }}
+                      />
+                      <ActionButton
+                        label="Reject"
+                        variant="danger"
+                        onPress={() => setRejectModalIds([p.userId])}
+                        style={{ flex: 1, paddingVertical: 7 }}
+                      />
+                    </View>
+                  ) : undefined,
                 ),
               )
             )}
           </>
         ) : null}
 
-        {activeTab === 'confirm' ? (
+        {resolvedTab === 'confirm' ? (
           <>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
               <FilterChip
@@ -456,19 +498,23 @@ export function PayoutsScreen() {
               <CardSurface style={{ gap: 10 }}>
                 <Text style={styles.sectionLabel}>SETTLEMENT ACTIONS</Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <ActionButton
-                    label="Export Payout Sheet"
-                    variant="outline"
-                    icon="download-outline"
-                    onPress={handleDownloadSheet}
-                    style={{ flex: 1 }}
-                  />
-                  <ActionButton
-                    label="Confirm UTR Paid"
-                    icon="checkmark-done-outline"
-                    onPress={() => setUtrModalOpen(true)}
-                    style={{ flex: 1 }}
-                  />
+                  {capabilities.payoutsExport ? (
+                    <ActionButton
+                      label="Export Payout Sheet"
+                      variant="outline"
+                      icon="download-outline"
+                      onPress={handleDownloadSheet}
+                      style={{ flex: 1 }}
+                    />
+                  ) : null}
+                  {capabilities.payoutsSettle ? (
+                    <ActionButton
+                      label="Confirm UTR Paid"
+                      icon="checkmark-done-outline"
+                      onPress={() => setUtrModalOpen(true)}
+                      style={{ flex: 1 }}
+                    />
+                  ) : null}
                 </View>
               </CardSurface>
             ) : null}
@@ -491,7 +537,7 @@ export function PayoutsScreen() {
           </>
         ) : null}
 
-        {activeTab === 'overview' ? (
+        {resolvedTab === 'overview' ? (
           <>
             <View style={styles.overviewGrid}>
               {overviewBuckets.map((b) => (

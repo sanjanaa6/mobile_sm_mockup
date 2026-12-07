@@ -172,7 +172,7 @@ export function SegmentedTabs<T extends string>({
   value,
   onChange,
 }: {
-  items: Array<{ key: T; label: string }>;
+  items: { key: T; label: string }[];
   value: T;
   onChange: (key: T) => void;
 }) {
@@ -317,6 +317,42 @@ export function BottomSheetModal({
         </View>
       </View>
     </Modal>
+  );
+}
+
+export function KpiTile({
+  label,
+  value,
+  hint,
+  icon,
+  tone = 'indigo',
+}: {
+  label: string;
+  value: string | number;
+  hint?: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tone?: PillTone;
+}) {
+  const palette = PILL_PALETTES[tone] ?? PILL_PALETTES.indigo;
+  return (
+    <View style={[styles.kpiCard, { borderColor: FEColors.border }]}>
+      <View style={styles.kpiTop}>
+        <Text style={styles.kpiLabel} numberOfLines={1}>
+          {label}
+        </Text>
+        <View style={[styles.kpiIconBox, { backgroundColor: palette.bg }]}>
+          <Ionicons name={icon} size={15} color={palette.text} />
+        </View>
+      </View>
+      <Text style={styles.kpiValue} numberOfLines={1}>
+        {value}
+      </Text>
+      {hint ? (
+        <Text style={styles.kpiHint} numberOfLines={1}>
+          {hint}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -478,5 +514,42 @@ const styles = StyleSheet.create({
   },
   gradientCardInner: {
     padding: FESpacing.md,
+  },
+  kpiCard: {
+    flex: 1,
+    backgroundColor: FEColors.surface,
+    borderRadius: FERadius.lg,
+    borderWidth: 1,
+    padding: 12,
+    gap: 4,
+  },
+  kpiTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 6,
+  },
+  kpiLabel: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: FEColors.textMuted,
+  },
+  kpiIconBox: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kpiValue: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: FEColors.textPrimary,
+    marginTop: 2,
+  },
+  kpiHint: {
+    fontSize: 11,
+    color: FEColors.textMuted,
   },
 });

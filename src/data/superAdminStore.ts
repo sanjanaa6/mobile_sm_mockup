@@ -117,6 +117,7 @@ export interface RoleConfigRecord {
   policyKind: OnboardingPolicyKind;
   branchSelection: 'organization' | 'multiple' | 'single';
   submoduleSelection: 'all' | 'multiple' | 'fixed' | 'none';
+  fixedSubmoduleName?: SubmoduleName;
   reportingPolicy: 'none' | 'caller' | 'module_manager' | 'team_lead';
   onboardScope: 'none' | 'own' | 'organization';
   contactEditScope: 'none' | 'own' | 'organization';
@@ -232,12 +233,36 @@ export const ALL_CAPABILITY_PERMS = [
   'users.read',
   'users.manage',
   'roles.manage',
+  'platform.role-management.admin',
   'incentives.config.manage',
+  'incentives.schedule.manage',
   'incentives.payouts.submit',
   'incentives.payouts.decide',
   'incentives.payouts.export',
   'incentives.payouts.settle',
   'incentives.payouts.self-approve',
+  'incentives.reports.read',
+] as const;
+
+const SCOPED_MANAGER_WEB_SCREENS = [
+  'dashboard',
+  'leads',
+  'onboarding',
+  'incentive-config',
+  'incentive-payouts',
+  'incentive-reports',
+] as const;
+
+const SCOPED_MANAGER_PERMS = [
+  'analytics.read',
+  'leads.read',
+  'leads.assign',
+  'leads.update',
+  'users.read',
+  'users.manage',
+  'incentives.config.manage',
+  'incentives.payouts.submit',
+  'incentives.payouts.decide',
   'incentives.reports.read',
 ] as const;
 
@@ -300,7 +325,7 @@ const initialRoles: RoleConfigRecord[] = [
     systemRole: 'Finance',
     source: 'explicit',
     locked: false,
-    platforms: ['web'],
+    platforms: ['web', 'mobile'],
     webScreens: ['incentive-config', 'incentive-payouts', 'incentive-reports'],
     mobileScreens: [],
     permissions: ['incentives.config.manage', 'incentives.payouts.submit', 'incentives.payouts.export', 'incentives.payouts.settle', 'incentives.reports.read', 'users.read'],
@@ -317,12 +342,12 @@ const initialRoles: RoleConfigRecord[] = [
     systemRole: 'Team Lead',
     source: 'explicit',
     locked: false,
-    platforms: ['web'],
+    platforms: ['web', 'mobile'],
     webScreens: ['dashboard', 'leads'],
     mobileScreens: [],
     permissions: ['analytics.read', 'leads.read', 'users.read'],
     policyKind: 'generic',
-    branchSelection: 'single',
+    branchSelection: 'multiple',
     submoduleSelection: 'none',
     reportingPolicy: 'none',
     onboardScope: 'none',
@@ -340,7 +365,7 @@ const initialRoles: RoleConfigRecord[] = [
     permissions: ['leads.update'],
     policyKind: 'service_advisor',
     branchSelection: 'single',
-    submoduleSelection: 'fixed',
+    submoduleSelection: 'none',
     reportingPolicy: 'team_lead',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -351,13 +376,14 @@ const initialRoles: RoleConfigRecord[] = [
     systemRole: 'Manager',
     source: 'explicit',
     locked: false,
-    platforms: ['web'],
-    webScreens: ['dashboard', 'analytics', 'leads', 'onboarding'],
-    mobileScreens: [],
-    permissions: ['analytics.read', 'leads.read', 'leads.update', 'users.read', 'users.manage'],
+    platforms: ['web', 'mobile'],
+    webScreens: [...SCOPED_MANAGER_WEB_SCREENS],
+    mobileScreens: [...ALL_MOBILE_SCREENS],
+    permissions: [...SCOPED_MANAGER_PERMS],
     policyKind: 'module_manager',
-    branchSelection: 'organization',
+    branchSelection: 'multiple',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Insurance',
     reportingPolicy: 'caller',
     onboardScope: 'own',
     contactEditScope: 'own',
@@ -368,13 +394,14 @@ const initialRoles: RoleConfigRecord[] = [
     systemRole: 'Manager',
     source: 'explicit',
     locked: false,
-    platforms: ['web'],
-    webScreens: ['dashboard', 'analytics', 'leads', 'onboarding'],
-    mobileScreens: [],
-    permissions: ['analytics.read', 'leads.read', 'leads.update', 'users.read', 'users.manage'],
+    platforms: ['web', 'mobile'],
+    webScreens: [...SCOPED_MANAGER_WEB_SCREENS],
+    mobileScreens: [...ALL_MOBILE_SCREENS],
+    permissions: [...SCOPED_MANAGER_PERMS],
     policyKind: 'module_manager',
-    branchSelection: 'organization',
+    branchSelection: 'multiple',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Dent',
     reportingPolicy: 'caller',
     onboardScope: 'own',
     contactEditScope: 'own',
@@ -385,13 +412,14 @@ const initialRoles: RoleConfigRecord[] = [
     systemRole: 'Manager',
     source: 'explicit',
     locked: false,
-    platforms: ['web'],
-    webScreens: ['dashboard', 'analytics', 'leads', 'onboarding'],
-    mobileScreens: [],
-    permissions: ['analytics.read', 'leads.read', 'leads.update', 'users.read', 'users.manage'],
+    platforms: ['web', 'mobile'],
+    webScreens: [...SCOPED_MANAGER_WEB_SCREENS],
+    mobileScreens: [...ALL_MOBILE_SCREENS],
+    permissions: [...SCOPED_MANAGER_PERMS],
     policyKind: 'module_manager',
-    branchSelection: 'organization',
+    branchSelection: 'multiple',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Emission',
     reportingPolicy: 'caller',
     onboardScope: 'own',
     contactEditScope: 'own',
@@ -402,13 +430,50 @@ const initialRoles: RoleConfigRecord[] = [
     systemRole: 'Manager',
     source: 'explicit',
     locked: false,
-    platforms: ['web'],
-    webScreens: ['dashboard', 'analytics', 'leads', 'onboarding'],
-    mobileScreens: [],
-    permissions: ['analytics.read', 'leads.read', 'leads.update', 'users.read', 'users.manage'],
+    platforms: ['web', 'mobile'],
+    webScreens: [...SCOPED_MANAGER_WEB_SCREENS],
+    mobileScreens: [...ALL_MOBILE_SCREENS],
+    permissions: [...SCOPED_MANAGER_PERMS],
     policyKind: 'module_manager',
-    branchSelection: 'organization',
+    branchSelection: 'multiple',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'FC',
+    reportingPolicy: 'caller',
+    onboardScope: 'own',
+    contactEditScope: 'own',
+  },
+  {
+    id: 19,
+    name: 'Battery Module Manager',
+    systemRole: 'Manager',
+    source: 'explicit',
+    locked: false,
+    platforms: ['web', 'mobile'],
+    webScreens: [...SCOPED_MANAGER_WEB_SCREENS],
+    mobileScreens: [...ALL_MOBILE_SCREENS],
+    permissions: [...SCOPED_MANAGER_PERMS],
+    policyKind: 'module_manager',
+    branchSelection: 'multiple',
+    submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Battery',
+    reportingPolicy: 'caller',
+    onboardScope: 'own',
+    contactEditScope: 'own',
+  },
+  {
+    id: 20,
+    name: 'Extended Warranty Module Manager',
+    systemRole: 'Manager',
+    source: 'explicit',
+    locked: false,
+    platforms: ['web', 'mobile'],
+    webScreens: [...SCOPED_MANAGER_WEB_SCREENS],
+    mobileScreens: [...ALL_MOBILE_SCREENS],
+    permissions: [...SCOPED_MANAGER_PERMS],
+    policyKind: 'module_manager',
+    branchSelection: 'multiple',
+    submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Extended Warranty',
     reportingPolicy: 'caller',
     onboardScope: 'own',
     contactEditScope: 'own',
@@ -420,12 +485,13 @@ const initialRoles: RoleConfigRecord[] = [
     source: 'explicit',
     locked: false,
     platforms: ['web', 'mobile'],
-    webScreens: ['dashboard', 'analytics', 'leads', 'onboarding'],
+    webScreens: ['dashboard', 'analytics', 'leads'],
     mobileScreens: ['mobile.dashboard', 'mobile.leaderboard', 'mobile.profile'],
-    permissions: ['analytics.read', 'leads.read', 'leads.assign', 'leads.update', 'users.read'],
+    permissions: ['analytics.read', 'leads.read', 'leads.assign', 'leads.update'],
     policyKind: 'pic',
     branchSelection: 'single',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Insurance',
     reportingPolicy: 'module_manager',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -443,6 +509,7 @@ const initialRoles: RoleConfigRecord[] = [
     policyKind: 'pic',
     branchSelection: 'single',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Insurance',
     reportingPolicy: 'module_manager',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -460,6 +527,7 @@ const initialRoles: RoleConfigRecord[] = [
     policyKind: 'pic',
     branchSelection: 'single',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Insurance',
     reportingPolicy: 'module_manager',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -471,12 +539,13 @@ const initialRoles: RoleConfigRecord[] = [
     source: 'explicit',
     locked: false,
     platforms: ['web', 'mobile'],
-    webScreens: ['dashboard', 'analytics', 'leads', 'onboarding'],
+    webScreens: ['dashboard', 'analytics', 'leads'],
     mobileScreens: ['mobile.dashboard', 'mobile.leaderboard', 'mobile.profile'],
     permissions: ['analytics.read', 'leads.read', 'leads.assign', 'leads.update'],
     policyKind: 'pic',
     branchSelection: 'single',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Dent',
     reportingPolicy: 'module_manager',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -494,6 +563,7 @@ const initialRoles: RoleConfigRecord[] = [
     policyKind: 'pic',
     branchSelection: 'single',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Dent',
     reportingPolicy: 'module_manager',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -505,12 +575,13 @@ const initialRoles: RoleConfigRecord[] = [
     source: 'explicit',
     locked: false,
     platforms: ['web', 'mobile'],
-    webScreens: ['dashboard', 'analytics', 'leads', 'onboarding'],
+    webScreens: ['dashboard', 'analytics', 'leads'],
     mobileScreens: ['mobile.dashboard', 'mobile.leaderboard', 'mobile.profile'],
     permissions: ['analytics.read', 'leads.read', 'leads.assign', 'leads.update'],
     policyKind: 'pic',
     branchSelection: 'single',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Extended Warranty',
     reportingPolicy: 'module_manager',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -522,12 +593,13 @@ const initialRoles: RoleConfigRecord[] = [
     source: 'explicit',
     locked: false,
     platforms: ['web', 'mobile'],
-    webScreens: ['dashboard', 'analytics', 'leads', 'onboarding'],
+    webScreens: ['dashboard', 'analytics', 'leads'],
     mobileScreens: ['mobile.dashboard', 'mobile.leaderboard', 'mobile.profile'],
     permissions: ['analytics.read', 'leads.read', 'leads.assign', 'leads.update'],
     policyKind: 'pic',
     branchSelection: 'single',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Battery',
     reportingPolicy: 'module_manager',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -539,12 +611,13 @@ const initialRoles: RoleConfigRecord[] = [
     source: 'explicit',
     locked: false,
     platforms: ['web', 'mobile'],
-    webScreens: ['dashboard', 'analytics', 'leads', 'onboarding'],
+    webScreens: ['dashboard', 'analytics', 'leads'],
     mobileScreens: ['mobile.dashboard', 'mobile.leaderboard', 'mobile.profile'],
     permissions: ['analytics.read', 'leads.read', 'leads.assign', 'leads.update'],
     policyKind: 'pic',
     branchSelection: 'single',
     submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'Emission',
     reportingPolicy: 'module_manager',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -556,9 +629,9 @@ const initialRoles: RoleConfigRecord[] = [
     source: 'explicit',
     locked: false,
     platforms: ['web', 'mobile'],
-    webScreens: [...ALL_WEB_SCREENS],
+    webScreens: [...SCOPED_MANAGER_WEB_SCREENS],
     mobileScreens: [...ALL_MOBILE_SCREENS],
-    permissions: [...ALL_CAPABILITY_PERMS],
+    permissions: [...SCOPED_MANAGER_PERMS],
     policyKind: 'branch_admin',
     branchSelection: 'multiple',
     submoduleSelection: 'multiple',
@@ -573,9 +646,9 @@ const initialRoles: RoleConfigRecord[] = [
     source: 'explicit',
     locked: false,
     platforms: ['web', 'mobile'],
-    webScreens: [...ALL_WEB_SCREENS],
+    webScreens: [...SCOPED_MANAGER_WEB_SCREENS],
     mobileScreens: [...ALL_MOBILE_SCREENS],
-    permissions: [...ALL_CAPABILITY_PERMS],
+    permissions: [...SCOPED_MANAGER_PERMS],
     policyKind: 'branch_admin',
     branchSelection: 'single',
     submoduleSelection: 'all',
@@ -585,31 +658,87 @@ const initialRoles: RoleConfigRecord[] = [
   },
 ];
 
-const initialUsers: OrgUserRecord[] = DEMO_ACCOUNTS.map((acc) => ({
-  userId: acc.id,
-  empId: acc.empId,
-  name: acc.name,
-  email: acc.email,
-  phone: `+9198450${String(acc.id).padStart(5, '0')}`,
-  roleId: initialRoles.find((r) => r.name === acc.roleName)?.id ?? 6,
-  roleName: acc.roleName,
-  systemRole: acc.systemRole,
-  additionalRoles: [],
-  branchIds: acc.branchIds
-    ? acc.branchIds
-    : acc.branchScope.includes('All')
-      ? [1, 20, 21, 23, 24, 30, 31]
-      : acc.branchScope.includes('Whitefield')
-        ? [20]
-        : [1],
-  submodules: acc.submodules
-    ? (acc.submodules as SubmoduleName[])
-    : acc.submoduleName
-      ? [acc.submoduleName as SubmoduleName]
-      : ['Insurance', 'Dent', 'Extended Warranty', 'Battery', 'FC', 'Emission'],
-  reportingToName: acc.systemRole === 'Service Advisor' ? 'Aravind Menon' : acc.systemRole === 'PIC' ? 'Ravi' : null,
-  isActive: true,
-}));
+const rawInitialUsers: OrgUserRecord[] = DEMO_ACCOUNTS.map((acc) => {
+  const role = initialRoles.find((r) => r.name === acc.roleName);
+  return {
+    userId: acc.id,
+    empId: acc.empId,
+    name: acc.name,
+    email: acc.email,
+    phone: `+9198450${String(acc.id).padStart(5, '0')}`,
+    roleId: role?.id ?? 6,
+    roleName: acc.roleName,
+    systemRole: acc.systemRole,
+    additionalRoles: [],
+    branchIds: acc.branchIds
+      ? acc.branchIds
+      : acc.branchScope.includes('All')
+        ? [1, 20, 21, 23, 24, 30, 31]
+        : acc.branchScope.includes('Whitefield')
+          ? [20]
+          : [1],
+    submodules: acc.submodules
+      ? (acc.submodules as SubmoduleName[])
+      : acc.submoduleName
+        ? [acc.submoduleName as SubmoduleName]
+        : role?.submoduleSelection === 'none'
+          ? []
+          : ['Insurance', 'Dent', 'Extended Warranty', 'Battery', 'FC', 'Emission'],
+    reportingToName: null,
+    isActive: true,
+  };
+});
+
+export function getReportingCandidates(
+  users: OrgUserRecord[],
+  roles: RoleConfigRecord[],
+  role: RoleConfigRecord | undefined,
+  branchIds: number[],
+  submodules: SubmoduleName[],
+): OrgUserRecord[] {
+  if (!role || role.reportingPolicy === 'none' || role.reportingPolicy === 'caller') return [];
+  const targetBranchId = branchIds[0];
+  if (role.branchSelection === 'single' && !targetBranchId) return [];
+
+  const targetBranchSet = new Set(branchIds);
+  if (role.reportingPolicy === 'module_manager') {
+    const targetSub = role.fixedSubmoduleName ?? submodules[0];
+    return users.filter((u) => {
+      if (!u.isActive || u.systemRole !== 'Manager') return false;
+      const uRole = roles.find((r) => r.id === u.roleId);
+      if (uRole && uRole.policyKind !== 'module_manager') return false;
+      if (targetBranchSet.size > 0 && !u.branchIds.some((bid) => targetBranchSet.has(bid))) {
+        return false;
+      }
+      if (targetSub) {
+        const mgrSub = uRole?.fixedSubmoduleName ?? u.submodules[0];
+        if (mgrSub && mgrSub !== targetSub && !u.submodules.includes(targetSub)) return false;
+      }
+      return true;
+    });
+  }
+
+  // team_lead reporting policy (Service Advisor): dropdown list of active Team Leads in selected branch
+  return users.filter((u) => {
+    if (!u.isActive || u.systemRole !== 'Team Lead') return false;
+    if (targetBranchSet.size > 0 && !u.branchIds.some((bid) => targetBranchSet.has(bid))) {
+      return false;
+    }
+    return true;
+  });
+}
+
+const initialUsers: OrgUserRecord[] = rawInitialUsers.map((u) => {
+  const role = initialRoles.find((r) => r.id === u.roleId);
+  if (!role || (role.reportingPolicy !== 'module_manager' && role.reportingPolicy !== 'team_lead')) {
+    return u;
+  }
+  const candidates = getReportingCandidates(rawInitialUsers, initialRoles, role, u.branchIds, u.submodules);
+  return {
+    ...u,
+    reportingToName: candidates[0]?.name ?? null,
+  };
+});
 
 const initialLeads: LeadRecord[] = [
   {
@@ -900,6 +1029,41 @@ const initialLeads: LeadRecord[] = [
     },
     history: [
       { id: 'h10', at: 'Yesterday, 05:20 PM', actor: 'Nithya J N', summary: 'Confirmed Insurance renewal plan' },
+    ],
+  },
+  {
+    id: 1009,
+    registrationNumber: 'KA01FC2290',
+    make: 'Toyota',
+    model: 'Etios Liva',
+    color: 'Silver',
+    fuelType: 'Diesel',
+    vin: 'MBJ509887766',
+    registeredDate: '2011-05-12',
+    customerName: 'Nagaraj Bhat',
+    customerPhone: '+919844112233',
+    customerEmail: 'nagaraj.bhat@gmail.com',
+    branchId: 1,
+    branchName: 'Nandi Toyota Hosur Road',
+    submodule: 'FC',
+    recommendationType: 'Backdated',
+    status: 'Qualified',
+    purposeOfVisit: 'Periodic Maintenance Service',
+    createdBy: 'Darshan V L',
+    createdByRole: 'SA',
+    assignedPic: 'Josvin',
+    potentialRevenue: 14200,
+    revenueGenerated: null,
+    followUpDate: '2026-12-09',
+    updateReason: '15-year fitness certificate renewal inspection',
+    notes: 'RTO fitness inspection booked for next week at Hosur Road.',
+    createdAt: 'Today, 09:10 AM',
+    submoduleDetails: {
+      'FC Due Date': '2026-12-18',
+      'Inspection Status': 'Eligible',
+    },
+    history: [
+      { id: 'h11', at: 'Today, 09:15 AM', actor: 'Darshan V L', summary: 'Captured Backdated FC lead (Qualified)' },
     ],
   },
 ];
@@ -1197,22 +1361,86 @@ export function getEffectiveAccountByEmail(email: string): DemoAccount | null {
   };
 }
 
+export interface ScopedCapabilities {
+  leadsRead: boolean;
+  leadsUpdate: boolean;
+  leadsAssign: boolean;
+  usersRead: boolean;
+  usersManage: boolean;
+  rolesManage: boolean;
+  platformRoleManagementAdmin: boolean;
+  incentivesConfigManage: boolean;
+  incentivesScheduleManage: boolean;
+  payoutsSubmit: boolean;
+  payoutsDecide: boolean;
+  payoutsExport: boolean;
+  payoutsSettle: boolean;
+  payoutsSelfApprove: boolean;
+  reportsRead: boolean;
+  screens: {
+    dashboard: boolean;
+    leads: boolean;
+    onboarding: boolean;
+    roleManagement: boolean;
+    incentiveConfig: boolean;
+    incentivePayouts: boolean;
+    incentiveReports: boolean;
+    auditLog: boolean;
+    leadRules: boolean;
+    settings: boolean;
+  };
+}
+
 export interface ScopedAdminView {
   liveUser: OrgUserRecord | undefined;
   liveRole: RoleConfigRecord | undefined;
   isSuperAdmin: boolean;
   isScopedAdmin: boolean;
   isSingleBranchOnly: boolean;
+  isFixedSubmoduleOnly: boolean;
   canAccessSettings: boolean;
   scopeTitle: string;
+  capabilities: ScopedCapabilities;
   branches: BranchRecord[];
   submodules: SubmoduleDef[];
   leads: LeadRecord[];
   users: OrgUserRecord[];
+  reportingDescendants: OrgUserRecord[];
   roles: RoleConfigRecord[];
+  onboardableRoles: RoleConfigRecord[];
   payoutPeople: PayoutPersonRecord[];
   incentiveSwitches: IncentiveSwitchRecord[];
 }
+
+const fullCapabilities: ScopedCapabilities = {
+  leadsRead: true,
+  leadsUpdate: true,
+  leadsAssign: true,
+  usersRead: true,
+  usersManage: true,
+  rolesManage: true,
+  platformRoleManagementAdmin: true,
+  incentivesConfigManage: true,
+  incentivesScheduleManage: true,
+  payoutsSubmit: true,
+  payoutsDecide: true,
+  payoutsExport: true,
+  payoutsSettle: true,
+  payoutsSelfApprove: true,
+  reportsRead: true,
+  screens: {
+    dashboard: true,
+    leads: true,
+    onboarding: true,
+    roleManagement: true,
+    incentiveConfig: true,
+    incentivePayouts: true,
+    incentiveReports: true,
+    auditLog: true,
+    leadRules: true,
+    settings: true,
+  },
+};
 
 export function resolveScopedAdminData(
   snapshot: SuperAdminState,
@@ -1223,43 +1451,136 @@ export function resolveScopedAdminData(
   const liveRole = liveUser ? snapshot.roles.find((r) => r.id === liveUser.roleId) : undefined;
 
   const isSuperAdmin = !liveRole || liveRole.policyKind === 'superadmin' || liveRole.locked;
-  const isScopedAdmin = Boolean(liveRole && liveRole.policyKind === 'branch_admin');
+  const isScopedAdmin = Boolean(
+    liveRole &&
+      (liveRole.policyKind === 'branch_admin' ||
+        liveRole.policyKind === 'module_manager' ||
+        liveRole.policyKind === 'pic' ||
+        liveRole.systemRole === 'Team Lead' ||
+        liveRole.systemRole === 'Finance'),
+  );
   const isSingleBranchOnly = Boolean(
     isScopedAdmin && liveRole && (liveRole.branchSelection === 'single' || (liveUser?.branchIds.length ?? 0) === 1),
   );
-  const canAccessSettings = isSuperAdmin;
+  const isAssignedOnly = Boolean(
+    liveRole &&
+      liveRole.policyKind === 'pic' &&
+      (liveRole.name.toLowerCase().includes('secondary') || !liveRole.permissions.includes('leads.assign')),
+  );
 
-  if (isSuperAdmin || !liveUser) {
+  if (isSuperAdmin || !liveUser || !liveRole) {
     return {
       liveUser,
       liveRole,
       isSuperAdmin: true,
       isScopedAdmin: false,
       isSingleBranchOnly: false,
+      isFixedSubmoduleOnly: false,
       canAccessSettings: true,
       scopeTitle: `Org Scope (${snapshot.branches.length})`,
+      capabilities: fullCapabilities,
       branches: snapshot.branches,
       submodules: ALL_SUBMODULES,
       leads: snapshot.leads,
       users: snapshot.users,
+      reportingDescendants: [],
       roles: snapshot.roles,
+      onboardableRoles: snapshot.roles,
       payoutPeople: snapshot.payoutPeople,
       incentiveSwitches: snapshot.incentiveSwitches,
     };
   }
 
+  const perms = new Set(liveRole.permissions);
+  const scr = new Set(liveRole.webScreens);
+  const hasPlatformAdmin = perms.has('platform.role-management.admin');
+  const capabilities: ScopedCapabilities = {
+    leadsRead: perms.has('leads.read'),
+    leadsUpdate: perms.has('leads.update'),
+    leadsAssign: perms.has('leads.assign'),
+    usersRead: perms.has('users.read'),
+    usersManage: perms.has('users.manage'),
+    rolesManage: perms.has('roles.manage') && hasPlatformAdmin,
+    platformRoleManagementAdmin: hasPlatformAdmin,
+    incentivesConfigManage: perms.has('incentives.config.manage'),
+    incentivesScheduleManage: perms.has('incentives.schedule.manage'),
+    payoutsSubmit: perms.has('incentives.payouts.submit'),
+    payoutsDecide: perms.has('incentives.payouts.decide'),
+    payoutsExport: perms.has('incentives.payouts.export'),
+    payoutsSettle: perms.has('incentives.payouts.settle'),
+    payoutsSelfApprove: perms.has('incentives.payouts.self-approve'),
+    reportsRead: perms.has('incentives.reports.read'),
+    screens: {
+      dashboard: scr.has('dashboard'),
+      leads: scr.has('leads') && perms.has('leads.read'),
+      onboarding:
+        liveRole.policyKind === 'pic' ||
+        liveRole.systemRole === 'Team Lead' ||
+        liveRole.systemRole === 'Finance'
+          ? false
+          : scr.has('onboarding') && perms.has('users.read'),
+      roleManagement: scr.has('role-management') && perms.has('roles.manage') && hasPlatformAdmin,
+      incentiveConfig: scr.has('incentive-config'),
+      incentivePayouts: scr.has('incentive-payouts'),
+      incentiveReports: scr.has('incentive-reports') && perms.has('incentives.reports.read'),
+      auditLog: scr.has('audit-log') && hasPlatformAdmin,
+      leadRules: scr.has('lead-rules') && hasPlatformAdmin,
+      settings: false,
+    },
+  };
+
   const branchSet = new Set(liveUser.branchIds);
-  const subSet = new Set<SubmoduleName>(
-    liveUser.submodules.length > 0 ? liveUser.submodules : ALL_SUBMODULES.map((s) => s.name),
-  );
+  const resolvedSubs: SubmoduleName[] = liveRole.fixedSubmoduleName
+    ? [liveRole.fixedSubmoduleName]
+    : liveUser.submodules.length > 0
+      ? liveUser.submodules
+      : ALL_SUBMODULES.map((s) => s.name);
+  const subSet = new Set<SubmoduleName>(resolvedSubs);
   const scopedBranches = snapshot.branches.filter((b) => branchSet.has(b.id));
   const scopedBranchNames = new Set(scopedBranches.map((b) => b.name));
   const scopedSubmodules = ALL_SUBMODULES.filter((sm) => subSet.has(sm.name));
+  const isFixedSubmoduleOnly = Boolean(
+    isScopedAdmin && liveRole.submoduleSelection === 'fixed' && scopedSubmodules.length === 1,
+  );
+
+  const hasSubmoduleRestriction =
+    liveRole.systemRole !== 'Finance' && subSet.size < ALL_SUBMODULES.length;
+
+  const onboardableRoles = snapshot.roles.filter((r) => {
+    if (r.locked || r.policyKind === 'superadmin') return false;
+    if (liveRole.policyKind === 'module_manager' && liveRole.fixedSubmoduleName) {
+      if (r.fixedSubmoduleName) return r.fixedSubmoduleName === liveRole.fixedSubmoduleName;
+      return r.systemRole === 'Service Advisor' || r.systemRole === 'Team Lead';
+    }
+    if (liveRole.policyKind === 'branch_admin') {
+      if (r.policyKind === 'branch_admin' || r.systemRole === 'Finance') return false;
+      if (hasSubmoduleRestriction && r.fixedSubmoduleName) {
+        return subSet.has(r.fixedSubmoduleName);
+      }
+      return true;
+    }
+    if (hasSubmoduleRestriction && r.fixedSubmoduleName) {
+      return subSet.has(r.fixedSubmoduleName);
+    }
+    return true;
+  });
 
   const scopeTitle =
-    scopedBranches.length === 1
-      ? scopedBranches[0].name.replace('Nandi Toyota ', '')
-      : `${scopedBranches.length} Branch · ${scopedSubmodules.length} Mod`;
+    scopedSubmodules.length === 1 && scopedBranches.length === 1
+      ? `${scopedBranches[0].name.replace('Nandi Toyota ', '')} · ${scopedSubmodules[0].name}`
+      : scopedSubmodules.length === 1
+        ? `${scopedSubmodules[0].name} · ${scopedBranches.length} Br`
+        : scopedBranches.length === 1
+          ? scopedBranches[0].name.replace('Nandi Toyota ', '')
+          : `${scopedBranches.length} Br · ${scopedSubmodules.length} Mod`;
+
+  const reportingDescendants =
+    liveRole.systemRole === 'Team Lead'
+      ? snapshot.users.filter(
+          (u) => u.isActive && u.reportingToName === liveUser.name,
+        )
+      : [];
+  const reportingNameSet = new Set(reportingDescendants.map((u) => u.name));
 
   return {
     liveUser,
@@ -1267,15 +1588,38 @@ export function resolveScopedAdminData(
     isSuperAdmin: false,
     isScopedAdmin,
     isSingleBranchOnly,
+    isFixedSubmoduleOnly,
     canAccessSettings: false,
     scopeTitle,
+    capabilities,
     branches: scopedBranches,
     submodules: scopedSubmodules,
-    leads: snapshot.leads.filter((l) => branchSet.has(l.branchId) && subSet.has(l.submodule)),
-    users: snapshot.users.filter(
-      (u) => u.roleName !== 'SuperAdmin' && u.branchIds.some((id) => branchSet.has(id)),
-    ),
+    leads: snapshot.leads.filter((l) => {
+      if (!branchSet.has(l.branchId) || !subSet.has(l.submodule)) return false;
+      if (liveRole.systemRole === 'Team Lead') return reportingNameSet.has(l.createdBy);
+      if (isAssignedOnly && l.assignedPic !== liveUser.name) return false;
+      return true;
+    }),
+    users: snapshot.users.filter((u) => {
+      if (u.roleName === 'SuperAdmin') return false;
+      const uRole = snapshot.roles.find((r) => r.id === u.roleId);
+      if (liveRole.policyKind === 'branch_admin') {
+        if (uRole?.policyKind === 'branch_admin' || u.systemRole === 'Finance') return false;
+      }
+      if (!u.branchIds.some((id) => branchSet.has(id))) return false;
+      if (hasSubmoduleRestriction && u.submodules.length > 0) {
+        return u.submodules.some((s) => subSet.has(s));
+      }
+      return true;
+    }),
+    reportingDescendants,
     roles: snapshot.roles.filter((r) => !r.locked),
+    onboardableRoles:
+      liveRole.policyKind === 'pic' ||
+      liveRole.systemRole === 'Team Lead' ||
+      liveRole.systemRole === 'Finance'
+        ? []
+        : onboardableRoles,
     payoutPeople: snapshot.payoutPeople
       .filter((p) => scopedBranchNames.has(p.branchName))
       .map((p) => {
@@ -1366,6 +1710,28 @@ export function updateLeadDetails(
   notify();
 }
 
+export function assignLeadPic(leadId: number, picName: string, actorName = 'Sanjana') {
+  const cleanPic = picName.trim();
+  if (!cleanPic) return;
+  state = {
+    ...state,
+    leads: state.leads.map((l) =>
+      l.id === leadId
+        ? {
+            ...l,
+            assignedPic: cleanPic,
+            history: [
+              { id: `hist-${seq++}`, at: 'Just now', actor: actorName, summary: `Assigned PIC to ${cleanPic}` },
+              ...l.history,
+            ],
+          }
+        : l,
+    ),
+  };
+  pushAudit('access', `Assigned lead #${leadId} to PIC ${cleanPic}`, actorName);
+  notify();
+}
+
 export function createSavedView(view: Omit<SavedLeadView, 'id'>) {
   state = {
     ...state,
@@ -1430,11 +1796,26 @@ export function addUser(input: {
         ? [rawBranchIds[0]]
         : rawBranchIds;
   const resolvedSubmodules =
-    role.submoduleSelection === 'all'
-      ? ALL_SUBMODULES.map((s) => s.name)
-      : role.submoduleSelection === 'none'
-        ? []
-        : input.submodules;
+    role.fixedSubmoduleName
+      ? [role.fixedSubmoduleName]
+      : role.submoduleSelection === 'all'
+        ? ALL_SUBMODULES.map((s) => s.name)
+        : role.submoduleSelection === 'none'
+          ? []
+          : input.submodules;
+  const autoCandidates = getReportingCandidates(
+    state.users,
+    state.roles,
+    role,
+    resolvedBranchIds,
+    resolvedSubmodules,
+  );
+  const resolvedReportingTo =
+    input.reportingToName && autoCandidates.some((c) => c.name === input.reportingToName)
+      ? input.reportingToName
+      : autoCandidates.length === 1
+        ? autoCandidates[0].name
+        : input.reportingToName;
   const user: OrgUserRecord = {
     userId: uid,
     empId: `NT-${uid}`,
@@ -1447,7 +1828,7 @@ export function addUser(input: {
     additionalRoles: [],
     branchIds: resolvedBranchIds,
     submodules: resolvedSubmodules,
-    reportingToName: input.reportingToName,
+    reportingToName: resolvedReportingTo,
     isActive: true,
   };
 
@@ -1494,12 +1875,42 @@ export function updateUser(
     const nextRole = patch.roleId ? state.roles.find((r) => r.id === patch.roleId) : undefined;
     const resolvedSystemRole = nextRole?.systemRole ?? u.systemRole;
     const cleanAdditional =
-      resolvedSystemRole === 'Service Advisor' ? [] : (patch.additionalRoles ?? u.additionalRoles);
+      resolvedSystemRole === 'Service Advisor' || /service advisor|\bbsa\b/i.test(nextRole?.name ?? u.roleName)
+        ? []
+        : (patch.additionalRoles ?? u.additionalRoles);
+    const resolvedSubs = nextRole?.fixedSubmoduleName
+      ? [nextRole.fixedSubmoduleName]
+      : nextRole?.submoduleSelection === 'none'
+        ? []
+        : nextRole?.submoduleSelection === 'all'
+          ? ALL_SUBMODULES.map((s) => s.name)
+          : (patch.submodules ?? u.submodules);
+    const effectiveRole = nextRole ?? state.roles.find((r) => r.id === u.roleId);
+    const effectiveBranches = patch.branchIds ?? u.branchIds;
+    const autoCandidates = getReportingCandidates(
+      state.users,
+      state.roles,
+      effectiveRole,
+      effectiveBranches,
+      resolvedSubs,
+    );
+    const requestedReporting =
+      patch.reportingToName !== undefined ? patch.reportingToName : u.reportingToName;
+    const resolvedReporting =
+      effectiveRole && (effectiveRole.reportingPolicy === 'module_manager' || effectiveRole.reportingPolicy === 'team_lead')
+        ? requestedReporting && autoCandidates.some((c) => c.name === requestedReporting)
+          ? requestedReporting
+          : autoCandidates.length === 1
+            ? autoCandidates[0].name
+            : null
+        : requestedReporting;
     updatedTarget = {
       ...u,
       ...patch,
       roleName: nextRole?.name ?? u.roleName,
       systemRole: resolvedSystemRole,
+      submodules: resolvedSubs,
+      reportingToName: resolvedReporting,
       additionalRoles: cleanAdditional,
     };
     return updatedTarget;
@@ -1614,7 +2025,7 @@ export function createRole(input: { name: string; systemRole: SystemRole; policy
     permissions: ['analytics.read', 'leads.read'],
     policyKind: input.policyKind,
     branchSelection: input.systemRole === 'Service Advisor' ? 'single' : 'multiple',
-    submoduleSelection: input.systemRole === 'Service Advisor' ? 'fixed' : 'multiple',
+    submoduleSelection: input.systemRole === 'Service Advisor' ? 'none' : 'multiple',
     reportingPolicy: input.systemRole === 'Service Advisor' ? 'team_lead' : 'none',
     onboardScope: 'none',
     contactEditScope: 'none',
@@ -1853,4 +2264,298 @@ export function togglePurposeOfVisit(id: number) {
     ),
   };
   notify();
+}
+
+// ── Service Advisor Mobile Flow: RC Pro Vehicle Lookup & Visit Submission ──────
+
+export interface SaVehiclePreview {
+  registrationNumber: string;
+  make: string;
+  model: string;
+  color: string;
+  fuelType: string;
+  vin: string;
+  registeredDate: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  insuranceProvider: string;
+  insuranceExpiry: string;
+  fcExpiry: string;
+  puccExpiry: string;
+  batteryAgeMonths: number;
+  warrantyStatus: string;
+  lastVisitSummary: string;
+  existingLeads: LeadRecord[];
+}
+
+export const SA_SAMPLE_VEHICLES: Omit<SaVehiclePreview, 'existingLeads'>[] = [
+  {
+    registrationNumber: 'KA01MN4821',
+    make: 'Toyota',
+    model: 'Innova Hycross',
+    color: 'Platinum White',
+    fuelType: 'Hybrid',
+    vin: 'MBJ501900123',
+    registeredDate: '2023-03-14',
+    customerName: 'Raghavendra Rao',
+    customerPhone: '+919845123456',
+    customerEmail: 'raghavendra.r@gmail.com',
+    insuranceProvider: 'ICICI Lombard',
+    insuranceExpiry: '2026-12-20',
+    fcExpiry: '2038-03-13',
+    puccExpiry: '2027-01-10',
+    batteryAgeMonths: 21,
+    warrantyStatus: 'Expiring in 25 days',
+    lastVisitSummary: 'Periodic Maintenance · 18 Aug 2026 · Hosur Road',
+  },
+  {
+    registrationNumber: 'KA05AB1234',
+    make: 'Toyota',
+    model: 'Glanza V AMT',
+    color: 'Sportin Red',
+    fuelType: 'Petrol',
+    vin: 'MBJ504118920',
+    registeredDate: '2021-11-05',
+    customerName: 'Prakash Kulkarni',
+    customerPhone: '+919845231098',
+    customerEmail: 'prakash.k@gmail.com',
+    insuranceProvider: 'HDFC ERGO',
+    insuranceExpiry: '2026-12-18',
+    fcExpiry: '2036-11-04',
+    puccExpiry: '2026-12-12',
+    batteryAgeMonths: 38,
+    warrantyStatus: 'Eligible for 4th Year Shield',
+    lastVisitSummary: '20,000 km Express Service · 02 Jul 2026 · Hosur Road',
+  },
+  {
+    registrationNumber: 'KA03MH9081',
+    make: 'Toyota',
+    model: 'Urban Cruiser Taisor',
+    color: 'Cafe White',
+    fuelType: 'Petrol',
+    vin: 'MBJ509881034',
+    registeredDate: '2022-05-22',
+    customerName: 'Ananya Sharma',
+    customerPhone: '+919739001122',
+    customerEmail: 'ananya.s@outlook.com',
+    insuranceProvider: 'Bajaj Allianz',
+    insuranceExpiry: '2027-05-21',
+    fcExpiry: '2037-05-21',
+    puccExpiry: '2026-12-09',
+    batteryAgeMonths: 42,
+    warrantyStatus: 'Expired · Renewal Recommended',
+    lastVisitSummary: 'AC Sanitisation · 11 Sep 2026 · Whitefield',
+  },
+  {
+    registrationNumber: 'KA01PQ9120',
+    make: 'Toyota',
+    model: 'Innova Crysta GX',
+    color: 'Silver Metallic',
+    fuelType: 'Diesel',
+    vin: 'MBJ506677889',
+    registeredDate: '2016-06-15',
+    customerName: 'Mahesh Gowda',
+    customerPhone: '+919845889900',
+    customerEmail: 'mahesh.gowda@gmail.com',
+    insuranceProvider: 'TATA AIG',
+    insuranceExpiry: '2026-12-28',
+    fcExpiry: '2026-12-29',
+    puccExpiry: '2026-12-15',
+    batteryAgeMonths: 46,
+    warrantyStatus: 'Out of Standard Warranty',
+    lastVisitSummary: 'Clutch Inspection · 29 May 2026 · Hosur Road',
+  },
+];
+
+export function lookupSaVehiclePreview(rawPlate: string): SaVehiclePreview {
+  const clean = rawPlate.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'KA01AB0001';
+  const existingLeads = state.leads.filter(
+    (l) => l.registrationNumber.replace(/[^A-Z0-9]/g, '').toUpperCase() === clean,
+  );
+  const catalogMatch = SA_SAMPLE_VEHICLES.find((v) => v.registrationNumber === clean);
+  if (catalogMatch) {
+    return { ...catalogMatch, existingLeads };
+  }
+  const existingLead = existingLeads[0];
+  return {
+    registrationNumber: clean,
+    make: existingLead?.make ?? 'Toyota',
+    model: existingLead?.model ?? 'Innova Crysta',
+    color: existingLead?.color ?? 'Super White',
+    fuelType: existingLead?.fuelType ?? 'Diesel',
+    vin: existingLead?.vin ?? `MBJ50${clean.slice(-6)}`,
+    registeredDate: existingLead?.registeredDate ?? '2022-08-19',
+    customerName: existingLead?.customerName ?? 'Nandi Walk-in Customer',
+    customerPhone: existingLead?.customerPhone ?? '+919845099887',
+    customerEmail: existingLead?.customerEmail ?? `${clean.toLowerCase()}@customer.in`,
+    insuranceProvider: 'Toyota Protect (ICICI)',
+    insuranceExpiry: '2026-12-24',
+    fcExpiry: '2037-08-18',
+    puccExpiry: '2026-12-14',
+    batteryAgeMonths: 34,
+    warrantyStatus: 'Eligible for Extended Shield',
+    lastVisitSummary: 'RC Pro Live Check-in · No prior open complaint',
+    existingLeads,
+  };
+}
+
+export function submitServiceAdvisorVisit(input: {
+  preview: SaVehiclePreview;
+  odometerKm: string;
+  purposeOfVisit: string;
+  confirmedSubmodules: SubmoduleName[];
+  recommendedSubmodules: SubmoduleName[];
+  dentDirections: string[];
+  actorName: string;
+  actorUserId: number;
+  actorEmpId: string;
+  branchId: number;
+}): { createdCount: number; confirmedCount: number } {
+  const branch = state.branches.find((b) => b.id === input.branchId) ?? state.branches[0];
+  const branchId = branch?.id ?? 1;
+  const branchName = branch?.name ?? 'Nandi Toyota Hosur Road';
+  const activePlan = state.incentivePlans.find((p) => p.status === 'active');
+
+  const potentialMap: Record<SubmoduleName, number> = {
+    Insurance: 24000,
+    Dent: 18500,
+    'Extended Warranty': 16000,
+    Battery: 8200,
+    FC: 4800,
+    Emission: 1200,
+  };
+
+  const targets: { submodule: SubmoduleName; status: LeadStatusKey }[] = [];
+  input.confirmedSubmodules.forEach((sm) => targets.push({ submodule: sm, status: 'Confirmed' }));
+  input.recommendedSubmodules.forEach((sm) => {
+    if (!input.confirmedSubmodules.includes(sm)) {
+      targets.push({ submodule: sm, status: 'Qualified' });
+    }
+  });
+  if (input.dentDirections.length > 0 && !targets.some((t) => t.submodule === 'Dent')) {
+    targets.push({ submodule: 'Dent', status: 'Qualified' });
+  }
+
+  if (targets.length === 0) return { createdCount: 0, confirmedCount: 0 };
+
+  const newLeads: LeadRecord[] = targets.map(({ submodule, status }) => {
+    const lid = seq++;
+    const potential = potentialMap[submodule];
+      const submoduleDetails: Record<string, string> =
+        submodule === 'Dent'
+          ? {
+              'Images Captured': `${input.dentDirections.length} Direction(s)`,
+              Panels: input.dentDirections.join(', ') || 'Bay Inspection',
+              Odometer: input.odometerKm ? `${input.odometerKm} km` : 'Not entered',
+            }
+          : {
+              Odometer: input.odometerKm ? `${input.odometerKm} km` : 'Not entered',
+              Provider: input.preview.insuranceProvider,
+              'Policy Expiry': input.preview.insuranceExpiry,
+            };
+      return {
+        id: lid,
+        registrationNumber: input.preview.registrationNumber,
+        make: input.preview.make,
+        model: input.preview.model,
+        color: input.preview.color,
+        fuelType: input.preview.fuelType,
+        vin: input.preview.vin,
+        registeredDate: input.preview.registeredDate,
+        customerName: input.preview.customerName,
+        customerPhone: input.preview.customerPhone,
+        customerEmail: input.preview.customerEmail,
+        branchId,
+        branchName,
+        submodule,
+        recommendationType: 'Live',
+        status,
+        purposeOfVisit: input.purposeOfVisit || 'Periodic Maintenance Service',
+        createdBy: input.actorName,
+        createdByRole: 'SA',
+        assignedPic: null,
+        potentialRevenue: potential,
+        revenueGenerated: status === 'Confirmed' ? potential : null,
+        followUpDate: '2026-12-08',
+        updateReason: status === 'Confirmed' ? 'Converted on bay by Service Advisor' : null,
+        notes: `${odometerNote(input.odometerKm)}Submitted from SA Mobile Check-in.`,
+        createdAt: 'Just now',
+        submoduleDetails,
+        history: [
+        {
+          id: `h-${lid}`,
+          at: 'Just now',
+          actor: input.actorName,
+          summary: `Created Live ${submodule} lead (${status}) via SA Check-in`,
+        },
+      ],
+    };
+  });
+
+  const confirmedCount = newLeads.filter((l) => l.status === 'Confirmed').length;
+  const addedIncentive = targets.reduce((sum, t) => {
+    const rate = activePlan?.rates.find((r) => r.roleName === 'SA' && r.submodule === t.submodule)?.amount ?? 250;
+    return sum + rate;
+  }, 0);
+
+  const existingPerson = state.payoutPeople.find((p) => p.userId === input.actorUserId || p.name === input.actorName);
+  const nextPayoutPeople = existingPerson
+    ? state.payoutPeople.map((p) =>
+        p.userId === existingPerson.userId
+          ? {
+              ...p,
+              qualifiedCount: p.qualifiedCount + targets.length,
+              amount: p.amount + addedIncentive,
+              updatedAt: 'Just now',
+            }
+          : p,
+      )
+    : [
+        {
+          userId: input.actorUserId,
+          empId: input.actorEmpId,
+          name: input.actorName,
+          roleType: 'SA' as const,
+          branchName,
+          qualifiedCount: targets.length,
+          amount: addedIncentive,
+          status: 'to_be_paid' as const,
+          utrNumber: null,
+          note: 'Earned from SA Check-in',
+          updatedAt: 'Just now',
+          breakdown: targets.map((t) => ({
+            submodule: t.submodule,
+            count: 1,
+            amount: activePlan?.rates.find((r) => r.roleName === 'SA' && r.submodule === t.submodule)?.amount ?? 250,
+          })),
+        },
+        ...state.payoutPeople,
+      ];
+
+  state = {
+    ...state,
+    leads: [...newLeads, ...state.leads],
+    branches: state.branches.map((b) =>
+      b.id === branchId
+        ? {
+            ...b,
+            qualifiedLeads: b.qualifiedLeads + targets.length,
+            convertedLeads: b.convertedLeads + confirmedCount,
+          }
+        : b,
+    ),
+    payoutPeople: nextPayoutPeople,
+  };
+  pushAudit(
+    'config',
+    `SA ${input.actorName} checked in ${input.preview.registrationNumber} (${targets.length} lead${targets.length === 1 ? '' : 's'} at ${branchName})`,
+  );
+  notify();
+  return { createdCount: targets.length, confirmedCount };
+}
+
+function odometerNote(km: string): string {
+  const clean = km.trim();
+  return clean ? `Odometer: ${clean} km · ` : '';
 }

@@ -53,9 +53,11 @@ export function AllLeadsScreen() {
   const router = useRouter();
   const {
     store,
+    capabilities,
     leads: scopedLeads,
     branches: scopedBranches,
     submodules: scopedSubmodules,
+    reportingDescendants,
     scopeTitle,
     isSuperAdmin,
   } = useAdminScope();
@@ -65,6 +67,7 @@ export function AllLeadsScreen() {
   const [branchId, setBranchId] = useState<number>(0);
   const [submodule, setSubmodule] = useState<SubmoduleName | ''>('');
   const [recommendation, setRecommendation] = useState<RecommendationFilter>('all');
+  const [teamOnly, setTeamOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [clickedIds, setClickedIds] = useState<Set<number>>(new Set());
 
@@ -87,10 +90,11 @@ export function AllLeadsScreen() {
     setBranchId(0);
     setSubmodule('');
     setRecommendation('all');
+    setTeamOnly(false);
     setSearch('');
   };
 
-  const hasFilters = Boolean(status || branchId || submodule || recommendation !== 'all' || search.trim());
+  const hasFilters = Boolean(status || branchId || submodule || recommendation !== 'all' || teamOnly || search.trim());
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { '': scopedLeads.length };
@@ -102,9 +106,15 @@ export function AllLeadsScreen() {
     return map;
   }, [scopedLeads]);
 
+  const reportingNames = useMemo(
+    () => new Set(reportingDescendants.map((u) => u.name)),
+    [reportingDescendants],
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scopedLeads.filter((l) => {
+      if (teamOnly && !reportingNames.has(l.createdBy)) return false;
       if (status && l.status !== status) return false;
       if (branchId && l.branchId !== branchId) return false;
       if (submodule && l.submodule !== submodule) return false;
@@ -115,7 +125,7 @@ export function AllLeadsScreen() {
       }
       return true;
     });
-  }, [scopedLeads, status, branchId, submodule, recommendation, search]);
+  }, [scopedLeads, teamOnly, reportingNames, status, branchId, submodule, recommendation, search]);
 
   const handleOpenLead = (leadId: number) => {
     setClickedIds((prev) => new Set([...prev, leadId]));
@@ -133,6 +143,21 @@ export function AllLeadsScreen() {
     setViewName('');
     setSaveViewOpen(false);
   };
+
+  if (!capabilities.screens.leads) {
+    return (
+      <View style={styles.container}>
+        <ScreenHeader title="Leads Restricted" subtitle="Access not enabled for this role" />
+        <View style={{ padding: FESpacing.lg }}>
+          <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
+              You do not have permission to view Leads.
+            </Text>
+          </CardSurface>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -215,6 +240,13 @@ export function AllLeadsScreen() {
             onPress={() => setFilterOpen(true)}
             style={{ flex: 1 }}
           />
+          {reportingDescendants.length > 0 ? (
+            <FilterChip
+              label={`My SA Team (${reportingDescendants.length})`}
+              active={teamOnly}
+              onPress={() => setTeamOnly((v) => !v)}
+            />
+          ) : null}
           {hasFilters ? (
             <ActionButton
               label="Reset"
@@ -302,18 +334,22 @@ export function AllLeadsScreen() {
           </>
         ) : null}
 
-        <Text style={styles.filterHeading}>Submodule</Text>
-        <View style={styles.wrapRow}>
-          <FilterChip label="All" active={submodule === ''} onPress={() => setSubmodule('')} />
-          {scopedSubmodules.map((sm) => (
-            <FilterChip
-              key={sm.id}
-              label={sm.name}
-              active={submodule === sm.name}
-              onPress={() => setSubmodule(sm.name)}
-            />
-          ))}
-        </View>
+        {scopedSubmodules.length > 1 ? (
+          <>
+            <Text style={styles.filterHeading}>Submodule</Text>
+            <View style={styles.wrapRow}>
+              <FilterChip label="All" active={submodule === ''} onPress={() => setSubmodule('')} />
+              {scopedSubmodules.map((sm) => (
+                <FilterChip
+                  key={sm.id}
+                  label={sm.name}
+                  active={submodule === sm.name}
+                  onPress={() => setSubmodule(sm.name)}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
 
         <Text style={styles.filterHeading}>Recommendation</Text>
         <View style={styles.wrapRow}>

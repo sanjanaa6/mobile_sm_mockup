@@ -22,18 +22,30 @@ function RootNavigator() {
     }
     if (isAuthenticated && (currentRoute === 'login' || currentRoute === undefined)) {
       const isAdminShell =
-        user?.policyKind === 'superadmin' || user?.policyKind === 'branch_admin';
-      const target = isAdminShell ? '/(superadmin)/dashboard' : '/home';
+        user?.policyKind === 'superadmin' ||
+        user?.policyKind === 'branch_admin' ||
+        user?.policyKind === 'module_manager' ||
+        user?.policyKind === 'pic' ||
+        user?.systemRole === 'Team Lead';
+      const target = isAdminShell
+        ? '/(superadmin)/dashboard'
+        : user?.systemRole === 'Finance'
+          ? '/(superadmin)/payouts'
+          : user?.policyKind === 'service_advisor'
+            ? '/(sa)/dashboard'
+            : '/home';
       const timer = setTimeout(() => router.replace(target), 0);
       return () => clearTimeout(timer);
     }
-  }, [rootNavigationState?.key, isAuthenticated, user?.policyKind, segments, router]);
+  }, [rootNavigationState?.key, isAuthenticated, user?.policyKind, user?.systemRole, segments, router]);
 
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="login" />
       <Stack.Screen name="home" />
+      <Stack.Screen name="(sa)" />
+      <Stack.Screen name="sa/vehicle-details" />
       <Stack.Screen name="(superadmin)" />
       <Stack.Screen name="superadmin/lead-details" />
       <Stack.Screen name="superadmin/configuration" />

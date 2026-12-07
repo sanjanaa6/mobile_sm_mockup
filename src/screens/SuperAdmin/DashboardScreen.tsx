@@ -15,6 +15,7 @@ import {
 import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing, SUBMODULE_REVENUE_COLORS } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -28,13 +29,18 @@ const DATE_PRESETS: { key: DatePreset; label: string; mult: number }[] = [
 const formatINR = (amount: number) => `₹${Math.round(amount).toLocaleString('en-IN')}`;
 
 export function SuperAdminDashboardScreen() {
+  const router = useRouter();
   const {
     isSuperAdmin,
     isSingleBranchOnly,
+    isFixedSubmoduleOnly,
     scopeTitle,
     liveRole,
+    capabilities,
     branches: scopedBranches,
     submodules: scopedSubmodules,
+    leads: scopedLeads,
+    reportingDescendants,
   } = useAdminScope();
   const [datePreset, setDatePreset] = useState<DatePreset>('month');
   const [branchId, setBranchId] = useState<number>(0);
@@ -49,6 +55,10 @@ export function SuperAdminDashboardScreen() {
     isSingleBranchOnly && scopedBranches.length === 1
       ? scopedBranches[0]
       : branchOptions.find((b) => b.id === branchId);
+  const effectiveSubmodule: SubmoduleName | '' =
+    isFixedSubmoduleOnly && scopedSubmodules.length === 1
+      ? scopedSubmodules[0].name
+      : submodule;
 
   const handleSelectBranch = (nextId: number) => {
     setBranchId(nextId);
@@ -137,6 +147,34 @@ export function SuperAdminDashboardScreen() {
     };
   }, [activeBranch, branchOptions, scopedSubmodules, submodule, recommendation, mult]);
 
+  if (!capabilities.screens.dashboard) {
+    return (
+      <View style={styles.container}>
+        <ScreenHeader
+          title="ServiceMetrik"
+          subtitle={`${liveRole?.name ?? 'Scoped'} workspace`}
+          rightAction={<StatusPill label={scopeTitle} tone="indigo" />}
+        />
+        <View style={{ padding: FESpacing.lg, gap: 12 }}>
+          <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
+              Dashboard is not enabled for {liveRole?.name ?? 'this role'}.
+            </Text>
+          </CardSurface>
+          {capabilities.screens.incentivePayouts ? (
+            <Pressable
+              onPress={() => router.replace('/(superadmin)/payouts')}
+              style={styles.jumpBtn}
+            >
+              <Text style={styles.jumpBtnText}>Open Incentive Payouts</Text>
+              <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.container}>
       <ScreenHeader
@@ -180,16 +218,23 @@ export function SuperAdminDashboardScreen() {
             )}
           </Pressable>
 
-          <Pressable onPress={() => setPickerOpen('submodule')} style={styles.cascadeBtn}>
+          <Pressable
+            onPress={() => !isFixedSubmoduleOnly && setPickerOpen('submodule')}
+            style={[styles.cascadeBtn, isFixedSubmoduleOnly && { backgroundColor: FEColors.muted }]}
+          >
             <Text style={styles.cascadeLabel} numberOfLines={1}>
-              {submodule || 'All Modules'}
+              {effectiveSubmodule || 'All Modules'}
             </Text>
-            <Ionicons name="chevron-down" size={14} color={FEColors.textMuted} />
+            {isFixedSubmoduleOnly ? (
+              <Ionicons name="lock-closed-outline" size={13} color={FEColors.textMuted} />
+            ) : (
+              <Ionicons name="chevron-down" size={14} color={FEColors.textMuted} />
+            )}
           </Pressable>
 
           <Pressable
-            onPress={() => submodule && setPickerOpen('rec')}
-            style={[styles.cascadeBtn, !submodule && { opacity: 0.45 }]}
+            onPress={() => effectiveSubmodule && setPickerOpen('rec')}
+            style={[styles.cascadeBtn, !effectiveSubmodule && { opacity: 0.45 }]}
           >
             <Text style={styles.cascadeLabel} numberOfLines={1}>
               {recommendation === 'all' ? 'Live / Backdated' : recommendation}
@@ -443,6 +488,54 @@ export function SuperAdminDashboardScreen() {
             </CardSurface>
           ))}
         </View>
+
+        {/* Team Lead: Reporting Service Advisors (Descendants Scope) */}
+        {liveRole?.systemRole === 'Team Lead' ? (
+          <View style={{ gap: 8, marginTop: 8 }}>
+            <Text style={styles.sectionTitle}>
+              My Reporting Team ({reportingDescendants.length} SA{reportingDescendants.length === 1 ? '' : 's'})
+            </Text>
+            <Text style={styles.sectionSub}>
+              Service Advisors assigned to you during Onboarding
+            </Text>
+            {reportingDescendants.length === 0 ? (
+              <CardSurface>
+                <Text style={styles.sectionSub}>
+                  No Service Advisors currently report to you. Assign SAs in Onboarding to track them here.
+                </Text>
+              </CardSurface>
+            ) : (
+              reportingDescendants.map((sa) => {
+                const saLeads = scopedLeads.filter((l) => l.createdBy === sa.name);
+                const saConverted = saLeads.filter(
+                  (l) => l.status === 'Confirmed' || l.status === 'Converted',
+                ).length;
+                const saBranch =
+                  scopedBranches.find((b) => sa.branchIds.includes(b.id))?.name.replace('Nandi Toyota ', '') ??
+                  'Branch';
+                return (
+                  <CardSurface key={sa.userId} style={{ gap: 8 }}>
+                    <View style={styles.rowBetween}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.teamName}>
+                          {sa.name} <Text style={styles.sectionSub}>({sa.empId})</Text>
+                        </Text>
+                        <Text style={styles.sectionSub}>{saBranch}</Text>
+                      </View>
+                      <StatusPill label={`${saLeads.length} leads`} tone="indigo" />
+                    </View>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.kpiMeta}>{sa.email}</Text>
+                      <Text style={[styles.kpiMeta, { color: FEColors.successText, fontWeight: '700' }]}>
+                        {saConverted} Confirmed / Converted
+                      </Text>
+                    </View>
+                  </CardSurface>
+                );
+              })
+            )}
+          </View>
+        ) : null}
       </ScrollView>
 
       {/* Pickers */}
@@ -623,4 +716,16 @@ const styles = StyleSheet.create({
   },
   pickerRowActive: { backgroundColor: FEColors.primarySoftBg },
   pickerText: { fontSize: 13, fontWeight: '600', color: FEColors.textPrimary },
+  jumpBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: FEColors.primary,
+    borderRadius: FERadius.md,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  jumpBtnText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
+  teamName: { fontSize: 13, fontWeight: '700', color: FEColors.textPrimary },
 });

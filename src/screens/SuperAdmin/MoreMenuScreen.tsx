@@ -57,7 +57,22 @@ function HubRow({
 export function MoreMenuScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { store, liveRole, branches, submodules, canAccessSettings, isSuperAdmin, scopeTitle } = useAdminScope();
+  const {
+    store,
+    liveUser,
+    liveRole,
+    branches,
+    submodules,
+    reportingDescendants,
+    canAccessSettings,
+    capabilities,
+    isSuperAdmin,
+    scopeTitle,
+  } = useAdminScope();
+  const canShowConfig =
+    capabilities.screens.roleManagement ||
+    capabilities.screens.incentiveConfig ||
+    capabilities.screens.leadRules;
 
   const activePlan = store.incentivePlans.find((p) => p.status === 'active');
   const activeVisitCount = store.purposeOfVisits.filter((p) => p.isActive).length;
@@ -91,36 +106,58 @@ export function MoreMenuScreen() {
           <View style={styles.orgStrip}>
             <Text style={styles.orgStripText}>
               Nikhil Toyota · {branches.length} Branch{branches.length === 1 ? '' : 'es'} · {submodules.length} Module{submodules.length === 1 ? '' : 's'}
+              {reportingDescendants.length > 0 ? ` · ${reportingDescendants.length} Reporting SA${reportingDescendants.length === 1 ? '' : 's'}` : ''}
             </Text>
+            {liveUser?.reportingToName ? (
+              <Text style={[styles.rowSub, { marginTop: 3 }]}>
+                Reporting Manager: <Text style={{ fontWeight: '700', color: FEColors.textPrimary }}>{liveUser.reportingToName}</Text>
+              </Text>
+            ) : null}
           </View>
         </CardSurface>
 
         {/* Governance & Configuration Section */}
-        <Text style={styles.sectionLabel}>GOVERNANCE & CONFIGURATION</Text>
-        <CardSurface style={styles.groupCard}>
-          <HubRow
-            icon="options-outline"
-            title="Configuration Panel"
-            subtitle="Roles & Access, Incentive Plans & Rates, Lead Rules"
-            badge={activePlan ? activePlan.version.split(' ')[0] : undefined}
-            onPress={() => router.push('/superadmin/configuration')}
-          />
-          <View style={styles.divider} />
-          <HubRow
-            icon="document-text-outline"
-            title="Incentive Reports"
-            subtitle="Earned breakdowns across dimensions & UTR settlement ledger"
-            onPress={() => router.push('/superadmin/reports')}
-          />
-          <View style={styles.divider} />
-          <HubRow
-            icon="shield-checkmark-outline"
-            title="Audit Log"
-            subtitle="Timestamped IST history of payout, config & access actions"
-            badge={`${store.auditLogs.length}`}
-            onPress={() => router.push('/superadmin/audit-log')}
-          />
-        </CardSurface>
+        {canShowConfig || capabilities.screens.incentiveReports || capabilities.screens.auditLog ? (
+          <>
+            <Text style={styles.sectionLabel}>GOVERNANCE & CONFIGURATION</Text>
+            <CardSurface style={styles.groupCard}>
+              {canShowConfig ? (
+                <HubRow
+                  icon="options-outline"
+                  title="Configuration Panel"
+                  subtitle={
+                    capabilities.screens.roleManagement || capabilities.screens.leadRules
+                      ? 'Roles & Access, Incentive Plans & Rates, Lead Rules'
+                      : 'Incentive Plans, Rates & Branch Switches'
+                  }
+                  badge={activePlan ? activePlan.version.split(' ')[0] : undefined}
+                  onPress={() => router.push('/superadmin/configuration')}
+                />
+              ) : null}
+              {canShowConfig && capabilities.screens.incentiveReports ? <View style={styles.divider} /> : null}
+              {capabilities.screens.incentiveReports ? (
+                <HubRow
+                  icon="document-text-outline"
+                  title="Incentive Reports"
+                  subtitle="Earned breakdowns across dimensions & UTR settlement ledger"
+                  onPress={() => router.push('/superadmin/reports')}
+                />
+              ) : null}
+              {(canShowConfig || capabilities.screens.incentiveReports) && capabilities.screens.auditLog ? (
+                <View style={styles.divider} />
+              ) : null}
+              {capabilities.screens.auditLog ? (
+                <HubRow
+                  icon="shield-checkmark-outline"
+                  title="Audit Log"
+                  subtitle="Timestamped IST history of payout, config & access actions"
+                  badge={`${store.auditLogs.length}`}
+                  onPress={() => router.push('/superadmin/audit-log')}
+                />
+              ) : null}
+            </CardSurface>
+          </>
+        ) : null}
 
         {/* Master Settings Section — SuperAdmin ONLY */}
         {canAccessSettings ? (
@@ -146,7 +183,13 @@ export function MoreMenuScreen() {
           <Text style={styles.noteBody}>
             {isSuperAdmin
               ? 'Full organization governance active across Dashboard, Leads, Payouts, Team Onboarding, Configuration, Incentive Reports, Audit Log, and Visit Settings.'
-              : `Scoped access across ${branches.map((b) => b.name.replace('Nandi Toyota ', '')).join(', ')} (${submodules.map((s) => s.name).join(', ')}). Organization Settings are restricted to SuperAdmin.`}
+              : liveRole?.policyKind === 'pic'
+                ? `Single-branch PIC workspace for ${branches[0]?.name ?? 'branch'} (${submodules[0]?.name ?? 'module'}).${liveUser?.reportingToName ? ` Reports to ${liveUser.reportingToName}.` : ''}`
+                : liveRole?.systemRole === 'Team Lead'
+                  ? `Team Lead workspace across ${branches.map((b) => b.name.replace('Nandi Toyota ', '')).join(', ')}. Scoped to ${reportingDescendants.length} reporting Service Advisor(s) across Dashboard & Leads.`
+                  : liveRole?.systemRole === 'Finance'
+                    ? `Finance & Incentives workspace across all ${branches.length} branches: Prepare payout requests, Export sheets, Confirm UTR settlements, Manage Incentive Plans & View Reports. Roles, Lead Rules, Audit Log & Settings are restricted to SuperAdmin.`
+                    : `Scoped access across ${branches.map((b) => b.name.replace('Nandi Toyota ', '')).join(', ')} (${submodules.map((s) => s.name).join(', ')}). Org-wide Roles, Lead Rules, Audit Log, UTR Settlement & Settings are restricted to SuperAdmin.`}
           </Text>
         </CardSurface>
 

@@ -8,14 +8,15 @@ import {
   type PillTone,
 } from '@/components/ui/MobilePrimitives';
 import {
+  assignLeadPic,
   updateLeadDetails,
   updateLeadStatus,
-  useSuperAdminStore,
   type LeadStatusKey,
 } from '@/data/superAdminStore';
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 const leadTone = (s: LeadStatusKey): PillTone => {
@@ -42,12 +43,23 @@ const EDIT_STATUSES: LeadStatusKey[] = [
 export function LeadDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
-  const store = useSuperAdminStore();
+  const { store, capabilities, liveUser } = useAdminScope();
 
   const lead = store.leads.find((l) => l.id === Number(params.id)) ?? store.leads[0];
 
+  const picCandidates = useMemo(() => {
+    return store.users.filter(
+      (u) =>
+        u.isActive &&
+        u.systemRole === 'PIC' &&
+        u.branchIds.includes(lead.branchId) &&
+        u.submodules.includes(lead.submodule),
+    );
+  }, [store.users, lead.branchId, lead.submodule]);
+
   const [statusSheet, setStatusSheet] = useState(false);
   const [historySheet, setHistorySheet] = useState(false);
+  const [assignSheet, setAssignSheet] = useState(false);
   const [editSheet, setEditSheet] = useState<'car' | 'customer' | 'notes' | null>(null);
 
   const [draftStatus, setDraftStatus] = useState<LeadStatusKey>(lead.status);
@@ -63,6 +75,21 @@ export function LeadDetailsScreen() {
   const [draftCustEmail, setDraftCustEmail] = useState(lead.customerEmail);
 
   const isLocked = lead.status === 'Converted' && lead.revenueGenerated !== null;
+
+  if (!capabilities.leadsRead) {
+    return (
+      <View style={styles.container}>
+        <ScreenHeader title="Lead Restricted" subtitle="Access not enabled" onBack={() => router.back()} />
+        <View style={{ padding: FESpacing.lg }}>
+          <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
+              Lead Details is not enabled for this role.
+            </Text>
+          </CardSurface>
+        </View>
+      </View>
+    );
+  }
 
   const openStatusSheet = () => {
     setDraftStatus(lead.status);
@@ -126,27 +153,47 @@ export function LeadDetailsScreen() {
       />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Read-only Purpose of Visit Pill */}
+        {/* Read-only Purpose of Visit + Assigned PIC Bar */}
         <View style={styles.purposeBar}>
           <Text style={styles.purposeLabel}>Purpose of Visit:</Text>
           <Text style={styles.purposeVal}>{lead.purposeOfVisit}</Text>
         </View>
 
+        <CardSurface style={{ paddingVertical: 10 }}>
+          <View style={styles.rowBetween}>
+            <View>
+              <Text style={styles.kicker}>ASSIGNED PIC</Text>
+              <Text style={styles.purposeVal}>{lead.assignedPic ?? 'Unassigned'}</Text>
+            </View>
+            {capabilities.leadsAssign ? (
+              <ActionButton
+                label="Assign PIC"
+                variant="outline"
+                icon="person-add-outline"
+                onPress={() => setAssignSheet(true)}
+                style={styles.miniBtn}
+              />
+            ) : null}
+          </View>
+        </CardSurface>
+
         {/* Primary Action Row */}
         <View style={styles.actionRow}>
           <ActionButton
-            label={isLocked ? 'Status Locked' : 'Update Status'}
+            label={isLocked ? 'Status Locked' : !capabilities.leadsUpdate ? 'View Only' : 'Update Status'}
             icon="create-outline"
-            disabled={isLocked}
+            disabled={isLocked || !capabilities.leadsUpdate}
             onPress={openStatusSheet}
             style={{ flex: 1 }}
           />
-          <ActionButton
-            label="Notes"
-            icon="document-text-outline"
-            variant="outline"
-            onPress={() => openEditSheet('notes')}
-          />
+          {capabilities.leadsUpdate ? (
+            <ActionButton
+              label="Notes"
+              icon="document-text-outline"
+              variant="outline"
+              onPress={() => openEditSheet('notes')}
+            />
+          ) : null}
           <ActionButton
             label="History"
             icon="time-outline"
@@ -184,12 +231,14 @@ export function LeadDetailsScreen() {
         <CardSurface>
           <View style={styles.rowBetween}>
             <Text style={styles.cardHeading}>Car Details</Text>
-            <ActionButton
-              label="Edit Car"
-              variant="outline"
-              onPress={() => openEditSheet('car')}
-              style={styles.miniBtn}
-            />
+            {capabilities.leadsUpdate ? (
+              <ActionButton
+                label="Edit Car"
+                variant="outline"
+                onPress={() => openEditSheet('car')}
+                style={styles.miniBtn}
+              />
+            ) : null}
           </View>
           <View style={styles.detailGrid}>
             <Text style={styles.detailRow}>Reg. Number: {lead.registrationNumber}</Text>
@@ -203,12 +252,14 @@ export function LeadDetailsScreen() {
         <CardSurface>
           <View style={styles.rowBetween}>
             <Text style={styles.cardHeading}>Customer Details</Text>
-            <ActionButton
-              label="Edit Contact"
-              variant="outline"
-              onPress={() => openEditSheet('customer')}
-              style={styles.miniBtn}
-            />
+            {capabilities.leadsUpdate ? (
+              <ActionButton
+                label="Edit Contact"
+                variant="outline"
+                onPress={() => openEditSheet('customer')}
+                style={styles.miniBtn}
+              />
+            ) : null}
           </View>
           <View style={styles.detailGrid}>
             <Text style={styles.detailRow}>Name: {lead.customerName}</Text>
@@ -356,6 +407,34 @@ export function LeadDetailsScreen() {
           onPress={handleSaveEdit}
           style={{ marginTop: 14, marginBottom: 18 }}
         />
+      </BottomSheetModal>
+
+      {/* Assign Secondary / Branch PIC Sheet */}
+      <BottomSheetModal
+        visible={assignSheet}
+        title="Assign Lead PIC"
+        subtitle={`${lead.branchName.replace('Nandi Toyota ', '')} · ${lead.submodule}`}
+        onClose={() => setAssignSheet(false)}
+      >
+        <View style={{ gap: 8, paddingBottom: 16 }}>
+          {picCandidates.length === 0 ? (
+            <Text style={styles.noteText}>
+              No matching PIC found for {lead.branchName} · {lead.submodule}.
+            </Text>
+          ) : (
+            picCandidates.map((pic) => (
+              <ActionButton
+                key={pic.userId}
+                label={`${pic.name} (${pic.roleName})`}
+                variant={lead.assignedPic === pic.name ? 'primary' : 'outline'}
+                onPress={() => {
+                  assignLeadPic(lead.id, pic.name, liveUser?.name ?? 'Admin');
+                  setAssignSheet(false);
+                }}
+              />
+            ))
+          )}
+        </View>
       </BottomSheetModal>
     </View>
   );

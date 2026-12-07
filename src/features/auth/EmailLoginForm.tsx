@@ -13,12 +13,13 @@ const PRIMARY_QUICK_ROLES = [
   'SuperAdmin',
   'Branch Admin',
   'Single Branch Admin',
+  'Insurance Module Manager',
+  'Dent Module Manager',
   'Accounts Executive',
   'Team Lead',
   'Service Advisor',
   'Insurance Primary PIC',
   'Insurance Secondary PIC',
-  'Insurance Module Manager',
 ];
 
 const ROLE_GROUPS: DemoAccount['roleGroup'][] = [

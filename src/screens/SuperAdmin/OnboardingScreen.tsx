@@ -13,6 +13,7 @@ import {
   addBranch,
   addUser,
   deleteUser,
+  getReportingCandidates,
   updateUser,
   type OrgUserRecord,
   type RoleConfigRecord,
@@ -21,7 +22,7 @@ import {
 import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 type TeamTab = 'users' | 'branches';
@@ -36,14 +37,167 @@ const ADDITIONAL_ROLE_CANDIDATES = [
   'Operations Manager',
 ];
 
+function ReportingSelectorField({
+  role,
+  candidates,
+  selectedName,
+  onSelect,
+  branchSelected,
+}: {
+  role: RoleConfigRecord | undefined;
+  candidates: OrgUserRecord[];
+  selectedName: string | null;
+  onSelect: (name: string) => void;
+  branchSelected: boolean;
+}) {
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+
+  useEffect(() => {
+    setDropdownOpen(false);
+  }, [role?.id, branchSelected]);
+
+  if (!role || (role.reportingPolicy !== 'team_lead' && role.reportingPolicy !== 'module_manager')) {
+    return null;
+  }
+
+  const isTeamLead = role.reportingPolicy === 'team_lead';
+  const label = isTeamLead
+    ? 'Reporting Manager (Team Lead) *'
+    : 'Module Manager (Reporting To) *';
+
+  if (!branchSelected) {
+    return (
+      <View style={styles.fieldGroup}>
+        <Text style={styles.fieldLabel}>{label}</Text>
+        <View style={styles.policyNotice}>
+          <Ionicons name="business-outline" size={15} color={FEColors.textMuted} />
+          <Text style={styles.policyNoticeText}>Select a mandatory branch first.</Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (candidates.length === 0) {
+    return (
+      <View style={styles.fieldGroup}>
+        <Text style={styles.fieldLabel}>{label}</Text>
+        <View style={styles.lockedBox}>
+          <Ionicons name="alert-circle-outline" size={15} color={FEColors.dangerText} />
+          <Text style={[styles.lockedText, { color: FEColors.dangerText }]}>
+            No matching {isTeamLead ? 'Team Lead' : 'Module Manager'} assigned to this branch yet.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  // For PIC (module_manager): auto-assign when single MM matches, dropdown/chips when multiple
+  if (!isTeamLead && candidates.length === 1) {
+    return (
+      <View style={styles.fieldGroup}>
+        <Text style={styles.fieldLabel}>{label}</Text>
+        <View style={styles.policyNotice}>
+          <Ionicons name="checkmark-circle-outline" size={16} color={FEColors.successText} />
+          <Text style={styles.policyNoticeText}>
+            Auto-assigned:{' '}
+            <Text style={{ fontWeight: '700', color: FEColors.textPrimary }}>
+              {candidates[0].name}
+            </Text>{' '}
+            ({candidates[0].roleName})
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  // For Service Advisor (team_lead) or multi-MM PIC: proper expandable dropdown of list of TLs / MMs
+  const selectedCandidate = candidates.find((c) => c.name === selectedName);
+  return (
+    <View style={styles.fieldGroup}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <Pressable
+        onPress={() => setDropdownOpen((prev) => !prev)}
+        style={[
+          styles.dropdownTrigger,
+          dropdownOpen && { borderColor: FEColors.primary, backgroundColor: FEColors.primarySoftBg },
+        ]}
+      >
+        <View style={{ flex: 1 }}>
+          <Text
+            style={[
+              styles.dropdownTriggerText,
+              !selectedCandidate && { color: FEColors.textSubtle },
+            ]}
+            numberOfLines={1}
+          >
+            {selectedCandidate
+              ? `${selectedCandidate.name} (${selectedCandidate.empId})`
+              : `Select ${isTeamLead ? 'Team Lead' : 'Module Manager'} (${candidates.length} available)`}
+          </Text>
+          {selectedCandidate ? (
+            <Text style={styles.dropdownTriggerSub} numberOfLines={1}>
+              {selectedCandidate.roleName} · {selectedCandidate.email}
+            </Text>
+          ) : null}
+        </View>
+        <Ionicons
+          name={dropdownOpen ? 'chevron-up' : 'chevron-down'}
+          size={18}
+          color={FEColors.primary}
+        />
+      </Pressable>
+
+      {dropdownOpen ? (
+        <View style={styles.dropdownMenu}>
+          {candidates.map((cand) => {
+            const active = selectedName === cand.name;
+            return (
+              <Pressable
+                key={cand.userId}
+                onPress={() => {
+                  onSelect(cand.name);
+                  setDropdownOpen(false);
+                }}
+                style={[styles.dropdownOption, active && styles.dropdownOptionActive]}
+              >
+                <View style={styles.dropdownAvatar}>
+                  <Text style={styles.dropdownAvatarText}>
+                    {cand.name.slice(0, 2).toUpperCase()}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.dropdownOptName, active && { color: FEColors.primary }]}>
+                    {cand.name}
+                  </Text>
+                  <Text style={styles.dropdownOptMeta}>
+                    {cand.empId} · {cand.roleName}
+                  </Text>
+                </View>
+                {active ? (
+                  <Ionicons name="checkmark-circle" size={18} color={FEColors.primary} />
+                ) : (
+                  <Ionicons name="ellipse-outline" size={18} color={FEColors.borderStrong} />
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function OnboardingScreen() {
   const {
+    store,
     isSuperAdmin,
     scopeTitle,
+    capabilities,
     branches: scopedBranches,
     submodules: scopedSubmodules,
     users: scopedUsers,
     roles: scopedRoles,
+    onboardableRoles,
   } = useAdminScope();
   const [activeTab, setActiveTab] = useState<TeamTab>('users');
   const [search, setSearch] = useState('');
@@ -81,11 +235,63 @@ export function OnboardingScreen() {
   const selectedAddRole: RoleConfigRecord | undefined = scopedRoles.find((r) => r.id === uRoleId);
   const selectedEditRole: RoleConfigRecord | undefined = scopedRoles.find((r) => r.id === editRoleId);
 
-  const managerCandidates = useMemo(() => {
-    return scopedUsers.filter(
-      (u) => u.systemRole === 'Manager' || u.systemRole === 'Team Lead',
+  const addReportingCandidates = useMemo(() => {
+    return getReportingCandidates(
+      store.users,
+      store.roles,
+      selectedAddRole,
+      uBranchIds,
+      uSubmodules,
     );
-  }, [scopedUsers]);
+  }, [store.users, store.roles, selectedAddRole, uBranchIds, uSubmodules]);
+
+  const editReportingCandidates = useMemo(() => {
+    return getReportingCandidates(
+      store.users,
+      store.roles,
+      selectedEditRole,
+      editBranchIds,
+      editSubmodules,
+    ).filter((m) => m.userId !== editingUser?.userId);
+  }, [store.users, store.roles, selectedEditRole, editBranchIds, editSubmodules, editingUser?.userId]);
+
+  useEffect(() => {
+    if (!selectedAddRole || (selectedAddRole.reportingPolicy !== 'module_manager' && selectedAddRole.reportingPolicy !== 'team_lead')) {
+      return;
+    }
+    if (addReportingCandidates.length === 1) {
+      if (uReportingTo !== addReportingCandidates[0].name) {
+        setUReportingTo(addReportingCandidates[0].name);
+      }
+    } else if (uReportingTo && !addReportingCandidates.some((c) => c.name === uReportingTo)) {
+      setUReportingTo(null);
+    }
+  }, [selectedAddRole, addReportingCandidates, uReportingTo]);
+
+  useEffect(() => {
+    if (!editingUser || !selectedEditRole || (selectedEditRole.reportingPolicy !== 'module_manager' && selectedEditRole.reportingPolicy !== 'team_lead')) {
+      return;
+    }
+    if (editReportingCandidates.length === 1) {
+      if (editReportingTo !== editReportingCandidates[0].name) {
+        setEditReportingTo(editReportingCandidates[0].name);
+      }
+    } else if (editReportingTo && !editReportingCandidates.some((c) => c.name === editReportingTo)) {
+      setEditReportingTo(null);
+    }
+  }, [editingUser, selectedEditRole, editReportingCandidates, editReportingTo]);
+
+  const sortedOnboardableRoles = useMemo(() => {
+    const rank = (r: RoleConfigRecord) => {
+      if (r.policyKind === 'superadmin') return 1;
+      if (r.policyKind === 'branch_admin') return 2;
+      if (r.policyKind === 'module_manager') return 3;
+      if (r.policyKind === 'pic') return 4;
+      if (r.policyKind === 'service_advisor') return 5;
+      return 6;
+    };
+    return [...onboardableRoles].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+  }, [onboardableRoles]);
 
   const roleFilterNames = useMemo(() => {
     return Array.from(new Set(scopedUsers.map((u) => u.roleName)));
@@ -114,49 +320,62 @@ export function OnboardingScreen() {
   }, [scopedUsers]);
 
   const handleOpenAddUser = () => {
-    const defaultRole = scopedRoles.find((r) => r.systemRole === 'Service Advisor') ?? scopedRoles[0];
+    const defaultRole =
+      sortedOnboardableRoles.find((r) => r.policyKind === 'branch_admin' || r.policyKind === 'pic' || r.policyKind === 'service_advisor') ??
+      sortedOnboardableRoles[0] ??
+      scopedRoles[0];
+    const initialBranches =
+      defaultRole?.branchSelection === 'organization'
+        ? scopedBranches.map((b) => b.id)
+        : [scopedBranches[0]?.id ?? 1];
+    const initialSubs: SubmoduleName[] = defaultRole?.fixedSubmoduleName
+      ? [defaultRole.fixedSubmoduleName]
+      : defaultRole?.submoduleSelection === 'all'
+        ? scopedSubmodules.map((s) => s.name)
+        : defaultRole?.submoduleSelection === 'none'
+          ? []
+          : [scopedSubmodules[0]?.name ?? 'Insurance'];
     setUName('');
     setUEmail('');
     setUPhone('+9198450');
     setURoleId(defaultRole?.id ?? 1);
-    setUBranchIds(
-      defaultRole?.branchSelection === 'organization'
-        ? scopedBranches.map((b) => b.id)
-        : [scopedBranches[0]?.id ?? 1],
-    );
-    setUSubmodules(
-      defaultRole?.submoduleSelection === 'all'
-        ? scopedSubmodules.map((s) => s.name)
-        : [scopedSubmodules[0]?.name ?? 'Insurance'],
-    );
-    setUReportingTo(managerCandidates[0]?.name ?? null);
+    setUBranchIds(initialBranches);
+    setUSubmodules(initialSubs);
+    const cands = getReportingCandidates(store.users, store.roles, defaultRole, initialBranches, initialSubs);
+    setUReportingTo(cands.length === 1 ? cands[0].name : null);
     setAddUserOpen(true);
   };
 
   const handleSelectAddRole = (role: RoleConfigRecord) => {
     setURoleId(role.id);
-    if (role.branchSelection === 'organization') {
-      setUBranchIds(scopedBranches.map((b) => b.id));
-    } else if (role.branchSelection === 'single') {
-      setUBranchIds([uBranchIds[0] ?? scopedBranches[0]?.id ?? 1]);
-    } else if (uBranchIds.length === 0) {
-      setUBranchIds([scopedBranches[0]?.id ?? 1]);
-    }
+    const nextBranchIds =
+      role.branchSelection === 'organization'
+        ? scopedBranches.map((b) => b.id)
+        : role.branchSelection === 'single'
+          ? [uBranchIds[0] ?? scopedBranches[0]?.id ?? 1]
+          : uBranchIds.length > 0
+            ? uBranchIds
+            : [scopedBranches[0]?.id ?? 1];
+    setUBranchIds(nextBranchIds);
 
-    if (role.submoduleSelection === 'all') {
-      setUSubmodules(scopedSubmodules.map((s) => s.name));
-    } else if (role.submoduleSelection === 'fixed') {
-      setUSubmodules([scopedSubmodules[0]?.name ?? 'Insurance']);
-    } else if (role.submoduleSelection === 'none') {
-      setUSubmodules([]);
-    } else if (uSubmodules.length === 0) {
-      setUSubmodules([scopedSubmodules[0]?.name ?? 'Insurance']);
-    }
+    const nextSubs: SubmoduleName[] = role.fixedSubmoduleName
+      ? [role.fixedSubmoduleName]
+      : role.submoduleSelection === 'all'
+        ? scopedSubmodules.map((s) => s.name)
+        : role.submoduleSelection === 'fixed'
+          ? [scopedSubmodules[0]?.name ?? 'Insurance']
+          : role.submoduleSelection === 'none'
+            ? []
+            : uSubmodules.length > 0
+              ? uSubmodules
+              : [scopedSubmodules[0]?.name ?? 'Insurance'];
+    setUSubmodules(nextSubs);
 
     if (role.reportingPolicy === 'none' || role.reportingPolicy === 'caller') {
       setUReportingTo(null);
     } else {
-      setUReportingTo(managerCandidates[0]?.name ?? null);
+      const cands = getReportingCandidates(store.users, store.roles, role, nextBranchIds, nextSubs);
+      setUReportingTo(cands.length === 1 ? cands[0].name : null);
     }
   };
 
@@ -226,10 +445,14 @@ export function OnboardingScreen() {
     } else if (role.branchSelection === 'single' && editBranchIds.length > 1) {
       setEditBranchIds([editBranchIds[0]]);
     }
-    if (role.submoduleSelection === 'all') {
+    if (role.fixedSubmoduleName) {
+      setEditSubmodules([role.fixedSubmoduleName]);
+    } else if (role.submoduleSelection === 'all') {
       setEditSubmodules(scopedSubmodules.map((s) => s.name));
     } else if (role.submoduleSelection === 'fixed') {
       setEditSubmodules([editSubmodules[0] ?? scopedSubmodules[0]?.name ?? 'Insurance']);
+    } else if (role.submoduleSelection === 'none') {
+      setEditSubmodules([]);
     }
   };
 
@@ -256,7 +479,12 @@ export function OnboardingScreen() {
   };
 
   const toggleEditAdditionalRole = (roleName: string) => {
-    if (selectedEditRole?.systemRole === 'Service Advisor') return;
+    if (
+      selectedEditRole?.systemRole === 'Service Advisor' ||
+      /service advisor|\bbsa\b/i.test(selectedEditRole?.name ?? '')
+    ) {
+      return;
+    }
     setEditAdditionalRoles((prev) =>
       prev.includes(roleName) ? prev.filter((r) => r !== roleName) : [...prev, roleName],
     );
@@ -288,13 +516,31 @@ export function OnboardingScreen() {
     return map;
   }, [scopedBranches]);
 
+  if (!capabilities.screens.onboarding) {
+    return (
+      <View style={styles.root}>
+        <ScreenHeader
+          title="Onboarding Restricted"
+          subtitle="Team & Onboarding is not available for this role"
+        />
+        <View style={{ padding: FESpacing.lg }}>
+          <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
+              This role does not have access to Team & Onboarding.
+            </Text>
+          </CardSurface>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.root}>
       <ScreenHeader
         title="Team & Onboarding"
         subtitle={isSuperAdmin ? 'Nikhil Toyota · Branches & workforce access' : `Scoped Team · ${scopeTitle}`}
         rightAction={
-          activeTab === 'users' || isSuperAdmin ? (
+          (activeTab === 'users' && capabilities.usersManage) || (activeTab === 'branches' && isSuperAdmin) ? (
             <ActionButton
               label={activeTab === 'users' ? '+ User' : '+ Branch'}
               onPress={() => (activeTab === 'users' ? handleOpenAddUser() : setBranchModalOpen(true))}
@@ -447,7 +693,9 @@ export function OnboardingScreen() {
                             ? 'All Submodules'
                             : u.submodules.length > 0
                               ? u.submodules.join(', ')
-                              : 'Org-level'}
+                              : u.systemRole === 'Service Advisor' || u.systemRole === 'Team Lead'
+                                ? 'No module restriction'
+                                : 'Org-level'}
                         </Text>
                       </View>
                     </View>
@@ -458,22 +706,24 @@ export function OnboardingScreen() {
                       </Text>
                     ) : null}
 
-                    <View style={styles.userActionsRow}>
-                      <ActionButton
-                        label="Edit User"
-                        variant="outline"
-                        icon="create-outline"
-                        onPress={() => openEditUser(u)}
-                        style={{ flex: 1, paddingVertical: 8 }}
-                      />
-                      <ActionButton
-                        label="Remove"
-                        variant="danger"
-                        icon="trash-outline"
-                        onPress={() => setDeletingUser(u)}
-                        style={{ paddingVertical: 8, paddingHorizontal: 14 }}
-                      />
-                    </View>
+                    {capabilities.usersManage ? (
+                      <View style={styles.userActionsRow}>
+                        <ActionButton
+                          label="Edit User"
+                          variant="outline"
+                          icon="create-outline"
+                          onPress={() => openEditUser(u)}
+                          style={{ flex: 1, paddingVertical: 8 }}
+                        />
+                        <ActionButton
+                          label="Remove"
+                          variant="danger"
+                          icon="trash-outline"
+                          onPress={() => setDeletingUser(u)}
+                          style={{ paddingVertical: 8, paddingHorizontal: 14 }}
+                        />
+                      </View>
+                    ) : null}
                   </CardSurface>
                 );
               })
@@ -616,7 +866,7 @@ export function OnboardingScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Primary Role</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {scopedRoles.map((r) => (
+              {sortedOnboardableRoles.map((r) => (
                 <FilterChip
                   key={r.id}
                   label={r.name}
@@ -631,7 +881,18 @@ export function OnboardingScreen() {
             <View style={styles.policyNotice}>
               <Ionicons name="shield-checkmark-outline" size={16} color={FEColors.textPrimary} />
               <Text style={styles.policyNoticeText}>
-                Policy: {selectedAddRole.branchSelection} branch · {selectedAddRole.submoduleSelection} submodule · reporting: {selectedAddRole.reportingPolicy}
+                {selectedAddRole.branchSelection === 'single'
+                  ? 'Mandatory Single Branch'
+                  : selectedAddRole.branchSelection === 'multiple'
+                    ? 'Multi-Branch'
+                    : 'All Branches'}{' '}
+                ·{' '}
+                {selectedAddRole.submoduleSelection === 'none'
+                  ? 'No Module Field'
+                  : selectedAddRole.submoduleSelection === 'fixed'
+                    ? `Fixed Module (${selectedAddRole.fixedSubmoduleName ?? 'Locked'})`
+                    : `${selectedAddRole.submoduleSelection} module`}{' '}
+                · Reporting: {selectedAddRole.reportingPolicy === 'team_lead' ? 'Team Lead Dropdown' : selectedAddRole.reportingPolicy === 'module_manager' ? 'Module Manager' : 'None'}
               </Text>
             </View>
           ) : null}
@@ -644,7 +905,7 @@ export function OnboardingScreen() {
                 <Text style={styles.fieldLabel}>
                   {selectedAddRole?.branchSelection === 'multiple'
                     ? `Assigned Branches (${uBranchIds.length} / ${scopedBranches.length})`
-                    : 'Assigned Branch (Single)'}
+                    : 'Branch * (Mandatory · Select 1)'}
                 </Text>
                 {selectedAddRole?.branchSelection === 'multiple' && scopedBranches.length > 1 ? (
                   <Pressable
@@ -677,7 +938,14 @@ export function OnboardingScreen() {
 
           {selectedAddRole?.submoduleSelection === 'all' ? (
             <Text style={styles.autoScopeHint}>All {scopedSubmodules.length} scoped submodules are enabled for this role.</Text>
-          ) : selectedAddRole?.submoduleSelection === 'none' ? null : (
+          ) : selectedAddRole?.submoduleSelection === 'none' ? null : selectedAddRole?.fixedSubmoduleName ? (
+            <View style={styles.policyNotice}>
+              <Ionicons name="lock-closed-outline" size={15} color={FEColors.primary} />
+              <Text style={styles.policyNoticeText}>
+                Fixed Submodule: <Text style={{ fontWeight: '700', color: FEColors.textPrimary }}>{selectedAddRole.fixedSubmoduleName}</Text> (assigned automatically by {selectedAddRole.name})
+              </Text>
+            </View>
+          ) : (
             <View style={styles.fieldGroup}>
               <View style={styles.sectionHeaderRow}>
                 <Text style={styles.fieldLabel}>
@@ -714,26 +982,30 @@ export function OnboardingScreen() {
             </View>
           )}
 
-          {selectedAddRole && (selectedAddRole.reportingPolicy === 'team_lead' || selectedAddRole.reportingPolicy === 'module_manager') ? (
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>Reporting Manager</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-                {managerCandidates.map((m) => (
-                  <FilterChip
-                    key={m.userId}
-                    label={`${m.name} (${m.roleName})`}
-                    active={uReportingTo === m.name}
-                    onPress={() => setUReportingTo(m.name)}
-                  />
-                ))}
-              </ScrollView>
-            </View>
-          ) : null}
+          <ReportingSelectorField
+            role={selectedAddRole}
+            candidates={addReportingCandidates}
+            selectedName={uReportingTo}
+            onSelect={setUReportingTo}
+            branchSelected={
+              selectedAddRole?.branchSelection === 'organization' || uBranchIds.length > 0
+            }
+          />
 
           <ActionButton
             label="Complete Onboarding"
             onPress={handleCreateUser}
-            disabled={!uName.trim() || !uEmail.trim()}
+            disabled={
+              !uName.trim() ||
+              !uEmail.trim() ||
+              Boolean(selectedAddRole?.branchSelection === 'single' && uBranchIds.length !== 1) ||
+              Boolean(
+                selectedAddRole &&
+                  (selectedAddRole.reportingPolicy === 'module_manager' ||
+                    selectedAddRole.reportingPolicy === 'team_lead') &&
+                  !uReportingTo,
+              )
+            }
           />
         </View>
       </BottomSheetModal>
@@ -763,7 +1035,7 @@ export function OnboardingScreen() {
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Primary Role</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {scopedRoles.map((r) => (
+              {sortedOnboardableRoles.map((r) => (
                 <FilterChip
                   key={r.id}
                   label={r.name}
@@ -776,7 +1048,11 @@ export function OnboardingScreen() {
 
           <View style={styles.fieldGroup}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.fieldLabel}>Branch Access ({selectedEditRole?.branchSelection ?? 'multiple'})</Text>
+              <Text style={styles.fieldLabel}>
+                {selectedEditRole?.branchSelection === 'single'
+                  ? 'Branch * (Mandatory · Select 1)'
+                  : `Branch Access (${selectedEditRole?.branchSelection ?? 'multiple'})`}
+              </Text>
               {selectedEditRole?.branchSelection === 'multiple' && scopedBranches.length > 1 ? (
                 <Pressable
                   onPress={() =>
@@ -809,7 +1085,16 @@ export function OnboardingScreen() {
             )}
           </View>
 
-          {selectedEditRole?.submoduleSelection !== 'all' && selectedEditRole?.submoduleSelection !== 'none' ? (
+          {selectedEditRole?.submoduleSelection === 'all' ? (
+            <Text style={styles.autoScopeHint}>All {scopedSubmodules.length} scoped submodules are enabled for this role.</Text>
+          ) : selectedEditRole?.fixedSubmoduleName ? (
+            <View style={styles.policyNotice}>
+              <Ionicons name="lock-closed-outline" size={15} color={FEColors.primary} />
+              <Text style={styles.policyNoticeText}>
+                Fixed Submodule: <Text style={{ fontWeight: '700', color: FEColors.textPrimary }}>{selectedEditRole.fixedSubmoduleName}</Text> (fixed by role)
+              </Text>
+            </View>
+          ) : selectedEditRole?.submoduleSelection !== 'none' ? (
             <View style={styles.fieldGroup}>
               <View style={styles.sectionHeaderRow}>
                 <Text style={styles.fieldLabel}>
@@ -846,16 +1131,19 @@ export function OnboardingScreen() {
 
           <View style={styles.fieldGroup}>
             <Text style={styles.fieldLabel}>Additional Roles</Text>
-            {selectedEditRole?.systemRole === 'Service Advisor' ? (
+            {selectedEditRole?.systemRole === 'Service Advisor' ||
+            /service advisor|\bbsa\b/i.test(selectedEditRole?.name ?? '') ? (
               <View style={styles.lockedBox}>
                 <Ionicons name="lock-closed-outline" size={15} color={FEColors.warningText} />
                 <Text style={styles.lockedText}>
-                  Single-role policy: Additional roles cannot be added to Service Advisor accounts.
+                  Single-role policy: Additional roles cannot be added to Service Advisor / BSA accounts.
                 </Text>
               </View>
             ) : (
               <View style={styles.wrapRow}>
-                {ADDITIONAL_ROLE_CANDIDATES.filter((rn) => rn !== selectedEditRole?.name).map((rn) => (
+                {ADDITIONAL_ROLE_CANDIDATES.filter(
+                  (rn) => rn !== selectedEditRole?.name && (isSuperAdmin || rn !== 'Accounts Executive'),
+                ).map((rn) => (
                   <FilterChip
                     key={rn}
                     label={rn}
@@ -867,28 +1155,29 @@ export function OnboardingScreen() {
             )}
           </View>
 
-          <View style={styles.fieldGroup}>
-            <Text style={styles.fieldLabel}>Reporting To</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              <FilterChip
-                label="None"
-                active={!editReportingTo}
-                onPress={() => setEditReportingTo(null)}
-              />
-              {managerCandidates
-                .filter((m) => m.userId !== editingUser?.userId)
-                .map((m) => (
-                  <FilterChip
-                    key={m.userId}
-                    label={m.name}
-                    active={editReportingTo === m.name}
-                    onPress={() => setEditReportingTo(m.name)}
-                  />
-                ))}
-            </ScrollView>
-          </View>
+          <ReportingSelectorField
+            role={selectedEditRole}
+            candidates={editReportingCandidates}
+            selectedName={editReportingTo}
+            onSelect={setEditReportingTo}
+            branchSelected={
+              selectedEditRole?.branchSelection === 'organization' || editBranchIds.length > 0
+            }
+          />
 
-          <ActionButton label="Save Changes" onPress={handleSaveUserEdit} />
+          <ActionButton
+            label="Save Changes"
+            onPress={handleSaveUserEdit}
+            disabled={
+              Boolean(selectedEditRole?.branchSelection === 'single' && editBranchIds.length !== 1) ||
+              Boolean(
+                selectedEditRole &&
+                  (selectedEditRole.reportingPolicy === 'module_manager' ||
+                    selectedEditRole.reportingPolicy === 'team_lead') &&
+                  !editReportingTo,
+              )
+            }
+          />
         </View>
       </BottomSheetModal>
 
@@ -1195,5 +1484,68 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: FEColors.warningText,
     fontWeight: '500',
+  },
+  dropdownTrigger: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: FEColors.surface,
+    borderWidth: 1,
+    borderColor: FEColors.borderStrong,
+    borderRadius: FERadius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  dropdownTriggerText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: FEColors.textPrimary,
+  },
+  dropdownTriggerSub: {
+    fontSize: 11,
+    color: FEColors.textMuted,
+    marginTop: 2,
+  },
+  dropdownMenu: {
+    backgroundColor: FEColors.surface,
+    borderWidth: 1,
+    borderColor: FEColors.borderStrong,
+    borderRadius: FERadius.md,
+    overflow: 'hidden',
+  },
+  dropdownOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: FEColors.muted,
+  },
+  dropdownOptionActive: {
+    backgroundColor: FEColors.primarySoftBg,
+  },
+  dropdownAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: FEColors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dropdownAvatarText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  dropdownOptName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: FEColors.textPrimary,
+  },
+  dropdownOptMeta: {
+    fontSize: 11,
+    color: FEColors.textMuted,
   },
 });

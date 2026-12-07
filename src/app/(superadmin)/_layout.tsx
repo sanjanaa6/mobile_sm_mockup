@@ -1,3 +1,4 @@
+import { useAdminScope } from '@/hooks/useAdminScope';
 import { FEColors } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
@@ -5,6 +6,7 @@ import React from 'react';
 import { Platform } from 'react-native';
 
 export default function SuperAdminTabsLayout() {
+  const { capabilities } = useAdminScope();
   return (
     <Tabs
       screenOptions={{
@@ -29,6 +31,7 @@ export default function SuperAdminTabsLayout() {
         name="dashboard"
         options={{
           title: 'Dashboard',
+          href: capabilities.screens.dashboard ? undefined : null,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'grid' : 'grid-outline'}
@@ -42,6 +45,7 @@ export default function SuperAdminTabsLayout() {
         name="leads"
         options={{
           title: 'Leads',
+          href: capabilities.screens.leads ? undefined : null,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'layers' : 'layers-outline'}
@@ -55,6 +59,7 @@ export default function SuperAdminTabsLayout() {
         name="payouts"
         options={{
           title: 'Payouts',
+          href: capabilities.screens.incentivePayouts ? undefined : null,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'wallet' : 'wallet-outline'}
@@ -68,6 +73,7 @@ export default function SuperAdminTabsLayout() {
         name="team"
         options={{
           title: 'Team',
+          href: capabilities.screens.onboarding ? undefined : null,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'people' : 'people-outline'}

@@ -29,7 +29,7 @@ import { FEColors, FERadius, FESpacing } from '@/theme/feTheme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 type ConfigSection = 'roles' | 'incentives' | 'rules';
 
@@ -54,14 +54,30 @@ export function ConfigurationScreen() {
   const router = useRouter();
   const {
     store,
+    capabilities,
     roles: scopedRoles,
     branches: scopedBranches,
     users: scopedUsers,
     incentiveSwitches: scopedSwitches,
     isSuperAdmin,
+    liveRole,
     scopeTitle,
   } = useAdminScope();
   const [section, setSection] = useState<ConfigSection>('roles');
+
+  const accessibleSections = useMemo(() => {
+    const items: { key: ConfigSection; label: string }[] = [];
+    if (capabilities.screens.roleManagement) items.push({ key: 'roles', label: 'Roles & Access' });
+    if (capabilities.screens.incentiveConfig) items.push({ key: 'incentives', label: 'Incentive Plans' });
+    if (capabilities.screens.leadRules) items.push({ key: 'rules', label: 'Lead Rules' });
+    return items;
+  }, [capabilities.screens.roleManagement, capabilities.screens.incentiveConfig, capabilities.screens.leadRules]);
+
+  useEffect(() => {
+    if (accessibleSections.length > 0 && !accessibleSections.some((s) => s.key === section)) {
+      setSection(accessibleSections[0].key);
+    }
+  }, [accessibleSections, section]);
 
   // Roles & Access state
   const [selectedRoleId, setSelectedRoleId] = useState<number>(scopedRoles[1]?.id ?? scopedRoles[0]?.id ?? 1);
@@ -182,18 +198,21 @@ export function ConfigurationScreen() {
       />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <SegmentedTabs<ConfigSection>
-          value={section}
-          onChange={setSection}
-          items={[
-            { key: 'roles', label: 'Roles & Access' },
-            { key: 'incentives', label: 'Incentive Plans' },
-            { key: 'rules', label: 'Lead Rules' },
-          ]}
-        />
+        {accessibleSections.length === 0 ? (
+          <CardSurface>
+            <Text style={styles.cardTitle}>Configuration Access Restricted</Text>
+            <Text style={styles.cardSub}>You do not have permission to view configuration sections.</Text>
+          </CardSurface>
+        ) : (
+          <SegmentedTabs<ConfigSection>
+            value={section}
+            onChange={setSection}
+            items={accessibleSections}
+          />
+        )}
 
         {/* ── 1. ROLES & ACCESS ────────────────────────────────────────────────── */}
-        {section === 'roles' ? (
+        {section === 'roles' && capabilities.screens.roleManagement ? (
           <>
             <View style={styles.rowBetween}>
               <Text style={styles.sectionLabel}>SELECT ROLE ({scopedRoles.length})</Text>
@@ -381,16 +400,18 @@ export function ConfigurationScreen() {
         ) : null}
 
         {/* ── 2. INCENTIVE PLANS & SWITCHES ────────────────────────────────────── */}
-        {section === 'incentives' ? (
+        {section === 'incentives' && capabilities.screens.incentiveConfig ? (
           <>
             <View style={styles.rowBetween}>
               <Text style={styles.sectionLabel}>INCENTIVE RATE PLANS ({store.incentivePlans.length})</Text>
-              <ActionButton
-                label="+ New Plan"
-                variant="outline"
-                onPress={() => setCreatePlanOpen(true)}
-                style={{ paddingVertical: 6, paddingHorizontal: 10 }}
-              />
+              {capabilities.incentivesConfigManage && (isSuperAdmin || liveRole?.systemRole === 'Finance') ? (
+                <ActionButton
+                  label="+ New Plan"
+                  variant="outline"
+                  onPress={() => setCreatePlanOpen(true)}
+                  style={{ paddingVertical: 6, paddingHorizontal: 10 }}
+                />
+              ) : null}
             </View>
 
             {store.incentivePlans.map((plan) => (
@@ -419,13 +440,19 @@ export function ConfigurationScreen() {
 
             {/* Payout Schedule */}
             <CardSurface style={{ gap: 10 }}>
-              <Text style={styles.sectionLabel}>PAYOUT SCHEDULE POLICY</Text>
+              <View style={styles.rowBetween}>
+                <Text style={styles.sectionLabel}>PAYOUT SCHEDULE POLICY</Text>
+                {!capabilities.incentivesScheduleManage ? (
+                  <StatusPill label="Read-only" tone="neutral" />
+                ) : null}
+              </View>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 {(['Monthly', 'Bi-Weekly'] as const).map((freq) => (
                   <FilterChip
                     key={freq}
                     label={freq}
                     active={store.payoutSchedule.frequency === freq}
+                    disabled={!capabilities.incentivesScheduleManage}
                     onPress={() => updatePayoutSchedule(freq, store.payoutSchedule.autoPrepare)}
                   />
                 ))}
@@ -437,6 +464,7 @@ export function ConfigurationScreen() {
                 </View>
                 <Switch
                   value={store.payoutSchedule.autoPrepare}
+                  disabled={!capabilities.incentivesScheduleManage}
                   onValueChange={(val) => updatePayoutSchedule(store.payoutSchedule.frequency, val)}
                   trackColor={{ false: FEColors.borderStrong, true: FEColors.primary }}
                 />
@@ -479,6 +507,7 @@ export function ConfigurationScreen() {
                   <Switch
                     value={sw.enabled}
                     onValueChange={() => toggleIncentiveSwitch(sw.id)}
+                    disabled={!capabilities.incentivesConfigManage}
                     trackColor={{ false: FEColors.borderStrong, true: FEColors.primary }}
                   />
                 </View>
@@ -488,7 +517,7 @@ export function ConfigurationScreen() {
         ) : null}
 
         {/* ── 3. LEAD RULES ────────────────────────────────────────────────────── */}
-        {section === 'rules' ? (
+        {section === 'rules' && capabilities.screens.leadRules ? (
           <>
             <Text style={styles.sectionLabel}>ORGANIZATION WINDOWS & OVERRIDES</Text>
             {store.leadRules.map((rule) => (
