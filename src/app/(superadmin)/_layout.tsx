@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 export default function SuperAdminTabsLayout() {
   const { capabilities, liveRole, isSuperAdmin } = useAdminScope();
   const isFinance = liveRole?.systemRole === 'Finance';
+  const isTeamLead = liveRole?.systemRole === 'Team Lead';
   return (
     <Tabs
       screenOptions={{
@@ -103,6 +104,20 @@ export default function SuperAdminTabsLayout() {
         options={{
           title: 'Team',
           href: capabilities.screens.onboarding ? undefined : null,
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'people' : 'people-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="sa-team"
+        options={{
+          title: 'My Team',
+          href: isTeamLead ? undefined : null,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'people' : 'people-outline'}

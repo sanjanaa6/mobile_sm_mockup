@@ -195,8 +195,8 @@ export function MoreMenuScreen() {
                 : liveRole?.systemRole === 'Team Lead'
                   ? `Team Lead workspace across ${branches.map((b) => b.name.replace('Nandi Toyota ', '')).join(', ')}. Scoped to ${reportingDescendants.length} reporting Service Advisor(s) across Dashboard & Leads.`
                   : liveRole?.systemRole === 'Finance'
-                    ? `Finance & Incentives workspace across all ${branches.length} branches: Prepare payout requests, Export sheets, Confirm UTR settlements, Manage Incentive Plans & View Reports. Roles, Lead Rules, Audit Log & Settings are restricted to SuperAdmin.`
-                    : `Scoped access across ${branches.map((b) => b.name.replace('Nandi Toyota ', '')).join(', ')} (${submodules.map((s) => s.name).join(', ')}). Org-wide Roles, Lead Rules, Audit Log, UTR Settlement & Settings are restricted to SuperAdmin.`}
+                    ? `Accounts Executive workspace across all ${branches.length} branches: SA/BSA List (Submit, Download/Upload UTR Excel), Incentive Config & Reports. Roles, Lead Rules, Audit Log & Settings are restricted to SuperAdmin.`
+                    : `Scoped access across ${branches.map((b) => b.name.replace('Nandi Toyota ', '')).join(', ')} (${submodules.map((s) => s.name).join(', ')}): Dashboard, Leads & Team Onboarding. Payouts, Configuration & Reports are restricted to SuperAdmin and Accounts Executive.`}
           </Text>
         </CardSurface>
 

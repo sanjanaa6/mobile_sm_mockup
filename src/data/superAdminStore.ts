@@ -249,9 +249,6 @@ const SCOPED_MANAGER_WEB_SCREENS = [
   'dashboard',
   'leads',
   'onboarding',
-  'incentive-config',
-  'incentive-payouts',
-  'incentive-reports',
 ] as const;
 
 const SCOPED_MANAGER_PERMS = [
@@ -261,10 +258,6 @@ const SCOPED_MANAGER_PERMS = [
   'leads.update',
   'users.read',
   'users.manage',
-  'incentives.config.manage',
-  'incentives.payouts.submit',
-  'incentives.payouts.decide',
-  'incentives.reports.read',
 ] as const;
 
 const defaultBranchSubs = (scale: number) =>
@@ -1663,6 +1656,7 @@ export function resolveScopedAdminData(
   const perms = new Set(liveRole.permissions);
   const scr = new Set(liveRole.webScreens);
   const hasPlatformAdmin = perms.has('platform.role-management.admin');
+  const isFinance = liveRole.systemRole === 'Finance';
   const capabilities: ScopedCapabilities = {
     leadsRead: perms.has('leads.read'),
     leadsUpdate: perms.has('leads.update'),
@@ -1671,27 +1665,27 @@ export function resolveScopedAdminData(
     usersManage: perms.has('users.manage'),
     rolesManage: perms.has('roles.manage') && hasPlatformAdmin,
     platformRoleManagementAdmin: hasPlatformAdmin,
-    incentivesConfigManage: perms.has('incentives.config.manage'),
-    incentivesScheduleManage: perms.has('incentives.schedule.manage'),
-    payoutsSubmit: perms.has('incentives.payouts.submit'),
-    payoutsDecide: perms.has('incentives.payouts.decide'),
-    payoutsExport: perms.has('incentives.payouts.export'),
-    payoutsSettle: perms.has('incentives.payouts.settle'),
-    payoutsSelfApprove: perms.has('incentives.payouts.self-approve'),
-    reportsRead: perms.has('incentives.reports.read'),
+    incentivesConfigManage: isFinance && perms.has('incentives.config.manage'),
+    incentivesScheduleManage: isFinance && perms.has('incentives.schedule.manage'),
+    payoutsSubmit: isFinance && perms.has('incentives.payouts.submit'),
+    payoutsDecide: isFinance && perms.has('incentives.payouts.decide'),
+    payoutsExport: isFinance && perms.has('incentives.payouts.export'),
+    payoutsSettle: isFinance && perms.has('incentives.payouts.settle'),
+    payoutsSelfApprove: isFinance && perms.has('incentives.payouts.self-approve'),
+    reportsRead: isFinance && perms.has('incentives.reports.read'),
     screens: {
       dashboard: scr.has('dashboard'),
       leads: scr.has('leads') && perms.has('leads.read'),
       onboarding:
         liveRole.policyKind === 'pic' ||
         liveRole.systemRole === 'Team Lead' ||
-        liveRole.systemRole === 'Finance'
+        isFinance
           ? false
           : scr.has('onboarding') && perms.has('users.read'),
       roleManagement: scr.has('role-management') && perms.has('roles.manage') && hasPlatformAdmin,
-      incentiveConfig: scr.has('incentive-config'),
-      incentivePayouts: scr.has('incentive-payouts'),
-      incentiveReports: scr.has('incentive-reports') && perms.has('incentives.reports.read'),
+      incentiveConfig: isFinance && scr.has('incentive-config'),
+      incentivePayouts: isFinance && scr.has('incentive-payouts'),
+      incentiveReports: isFinance && scr.has('incentive-reports') && perms.has('incentives.reports.read'),
       auditLog: scr.has('audit-log') && hasPlatformAdmin,
       leadRules: scr.has('lead-rules') && hasPlatformAdmin,
       settings: false,
@@ -1794,7 +1788,11 @@ export function resolveScopedAdminData(
         ? []
         : onboardableRoles,
     payoutPeople: snapshot.payoutPeople
-      .filter((p) => scopedBranchNames.has(p.branchName))
+      .filter((p) => {
+        if (!scopedBranchNames.has(p.branchName)) return false;
+        if (liveRole.systemRole === 'Team Lead') return reportingNameSet.has(p.name);
+        return true;
+      })
       .map((p) => {
         const filteredBreakdown = p.breakdown.filter((b) => subSet.has(b.submodule));
         return {

@@ -20,11 +20,13 @@ export function ScreenHeader({
   subtitle,
   onBack,
   rightAction,
+  bottomSlot,
 }: {
   title: string;
   subtitle?: string;
   onBack?: () => void;
   rightAction?: React.ReactNode;
+  bottomSlot?: React.ReactNode;
 }) {
   return (
     <SafeAreaView style={styles.headerSafe} edges={['top']}>
@@ -48,6 +50,7 @@ export function ScreenHeader({
         </View>
         {rightAction ? <View style={styles.headerRight}>{rightAction}</View> : null}
       </View>
+      {bottomSlot ? <View style={styles.headerBottom}>{bottomSlot}</View> : null}
     </SafeAreaView>
   );
 }
@@ -376,17 +379,24 @@ export function ProgressBar({
 }
 
 const styles = StyleSheet.create({
-  headerSafe: { backgroundColor: FEColors.surface },
+  headerSafe: {
+    backgroundColor: FEColors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: FEColors.border,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: FESpacing.lg,
     paddingVertical: FESpacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: FEColors.border,
     backgroundColor: FEColors.surface,
     gap: 10,
+  },
+  headerBottom: {
+    paddingHorizontal: FESpacing.lg,
+    paddingBottom: FESpacing.sm,
+    backgroundColor: FEColors.surface,
   },
   headerLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   backBtn: {

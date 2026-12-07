@@ -22,6 +22,15 @@ import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+type LeadDateFilter = 'all' | 'today' | 'yesterday' | '7d';
+
+const LEAD_DATE_OPTIONS: { key: LeadDateFilter; label: string }[] = [
+  { key: 'all', label: 'All Dates' },
+  { key: 'today', label: 'Today' },
+  { key: 'yesterday', label: 'Yesterday' },
+  { key: '7d', label: 'Last 7 Days' },
+];
+
 const formatINR = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
 const STATUS_CARDS: {
@@ -65,6 +74,7 @@ export function AllLeadsScreen() {
   } = useAdminScope();
 
   const [activeViewId, setActiveViewId] = useState('v-all');
+  const [dateFilter, setDateFilter] = useState<LeadDateFilter>('all');
   const [status, setStatus] = useState<LeadStatusKey | ''>('');
   const [branchId, setBranchId] = useState<number>(0);
   const [submodule, setSubmodule] = useState<SubmoduleName | ''>('');
@@ -102,6 +112,7 @@ export function AllLeadsScreen() {
 
   const resetAll = () => {
     setActiveViewId('v-all');
+    setDateFilter('all');
     setStatus('');
     setBranchId(0);
     setSubmodule('');
@@ -112,7 +123,8 @@ export function AllLeadsScreen() {
   };
 
   const hasFilters = Boolean(
-    status ||
+    dateFilter !== 'all' ||
+      status ||
       branchId ||
       (!isFixedSubmoduleOnly && submodule) ||
       recommendation !== 'all' ||
@@ -134,6 +146,9 @@ export function AllLeadsScreen() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scopedLeads.filter((l) => {
+      const ca = l.createdAt.toLowerCase();
+      if (dateFilter === 'today' && !ca.includes('today') && !ca.includes('just now')) return false;
+      if (dateFilter === 'yesterday' && !ca.includes('yesterday')) return false;
       if (status && l.status !== status) return false;
       if (branchId && l.branchId !== branchId) return false;
       if (effectiveSubmodule && l.submodule !== effectiveSubmodule) return false;
@@ -160,6 +175,7 @@ export function AllLeadsScreen() {
     });
   }, [
     scopedLeads,
+    dateFilter,
     status,
     branchId,
     effectiveSubmodule,
@@ -211,6 +227,18 @@ export function AllLeadsScreen() {
             : isAssignedOnly
               ? `Assigned Leads · ${scopeTitle}`
               : `Scoped Leads · ${scopeTitle}`
+        }
+        bottomSlot={
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll}>
+            {LEAD_DATE_OPTIONS.map((d) => (
+              <FilterChip
+                key={d.key}
+                label={d.label}
+                active={dateFilter === d.key}
+                onPress={() => setDateFilter(d.key)}
+              />
+            ))}
+          </ScrollView>
         }
       />
 

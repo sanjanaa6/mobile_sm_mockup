@@ -41,6 +41,7 @@ export function SuperAdminDashboardScreen() {
     branches: scopedBranches,
     submodules: scopedSubmodules,
     leads: scopedLeads,
+    payoutPeople: scopedPayoutPeople,
     reportingDescendants,
   } = useAdminScope();
   const [datePreset, setDatePreset] = useState<DatePreset>('month');
@@ -252,21 +253,21 @@ export function SuperAdminDashboardScreen() {
             : `${liveRole?.name ?? 'Branch Admin'} · ${isAssignedOnly ? 'Assigned queue metrics' : 'Scoped metrics'}`
         }
         rightAction={<StatusPill label={scopeTitle} tone="indigo" />}
+        bottomSlot={
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
+            {DATE_PRESETS.map((d) => (
+              <FilterChip
+                key={d.key}
+                label={d.label}
+                active={datePreset === d.key}
+                onPress={() => setDatePreset(d.key)}
+              />
+            ))}
+          </ScrollView>
+        }
       />
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Date Range Presets */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow}>
-          {DATE_PRESETS.map((d) => (
-            <FilterChip
-              key={d.key}
-              label={d.label}
-              active={datePreset === d.key}
-              onPress={() => setDatePreset(d.key)}
-            />
-          ))}
-        </ScrollView>
-
         {/* Cascading Filters matching dashboard-filters.tsx */}
         <View style={styles.cascadeRow}>
           <Pressable
@@ -355,55 +356,6 @@ export function SuperAdminDashboardScreen() {
             <Text style={styles.tileValue}>{formatINR(metrics.backendRev)}</Text>
           </View>
         </View>
-
-        {/* Revenue Progress matching revenue-progress-card.tsx (#6366f1 + #22c55e) */}
-        <CardSurface style={styles.sectionCard}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.cardHeading}>Revenue Progress</Text>
-            <StatusPill label={`${metrics.revProgress}% achieved`} tone="emerald" />
-          </View>
-          <View style={{ gap: 10, marginTop: 8 }}>
-            <View>
-              <View style={styles.rowBetween}>
-                <Text style={styles.modName}>Qualified Potential</Text>
-                <Text style={[styles.modVal, { color: '#6366F1' }]}>{formatINR(metrics.qualifiedRev)}</Text>
-              </View>
-              <View style={{ marginTop: 5 }}>
-                <ProgressBar percent={100} height={6} color="#6366F1" trackColor="#EEF2FF" />
-              </View>
-            </View>
-            <View>
-              <View style={styles.rowBetween}>
-                <Text style={styles.modName}>Generated Revenue</Text>
-                <Text style={[styles.modVal, { color: '#16A34A' }]}>{formatINR(metrics.totalRev)}</Text>
-              </View>
-              <View style={{ marginTop: 5 }}>
-                <ProgressBar percent={metrics.revProgress} height={6} color="#22C55E" trackColor="#ECFDF5" />
-              </View>
-            </View>
-          </View>
-        </CardSurface>
-
-        {/* Revenue by Module matching revenue-colors.ts */}
-        <CardSurface style={styles.sectionCard}>
-          <Text style={styles.cardHeading}>Revenue by Module</Text>
-          <View style={{ gap: 10, marginTop: 10 }}>
-            {metrics.modRows.map((m) => (
-              <View key={m.name}>
-                <View style={styles.rowBetween}>
-                  <View style={styles.modLabelRow}>
-                    <View style={[styles.colorDot, { backgroundColor: m.color }]} />
-                    <Text style={styles.modName}>{m.name}</Text>
-                  </View>
-                  <Text style={styles.modVal}>{formatINR(m.rev)}</Text>
-                </View>
-                <View style={{ marginTop: 5 }}>
-                  <ProgressBar percent={m.pct} height={6} color={m.color} trackColor={FEColors.muted} />
-                </View>
-              </View>
-            ))}
-          </View>
-        </CardSurface>
 
         {/* Section 2: Captured Lead Overview matching captured-lead-overview-section.tsx */}
         <Text style={[styles.sectionTitle, { marginTop: 8 }]}>Captured Lead Overview</Text>
@@ -559,11 +511,18 @@ export function SuperAdminDashboardScreen() {
         {/* Team Lead: Reporting Service Advisors (Descendants Scope) */}
         {liveRole?.systemRole === 'Team Lead' ? (
           <View style={{ gap: 8, marginTop: 8 }}>
-            <Text style={styles.sectionTitle}>
-              My Reporting Team ({reportingDescendants.length} SA{reportingDescendants.length === 1 ? '' : 's'})
-            </Text>
+            <View style={styles.rowBetween}>
+              <Text style={styles.sectionTitle}>
+                My Reporting Team ({reportingDescendants.length} SA{reportingDescendants.length === 1 ? '' : 's'})
+              </Text>
+              <Pressable onPress={() => router.push('/(superadmin)/sa-team')}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: FEColors.primary }}>
+                  Open SA Progress →
+                </Text>
+              </Pressable>
+            </View>
             <Text style={styles.sectionSub}>
-              Service Advisors assigned to you during Onboarding
+              Service Advisors reporting to you · Leads, conversions, revenue & incentives
             </Text>
             {reportingDescendants.length === 0 ? (
               <CardSurface>
@@ -577,6 +536,11 @@ export function SuperAdminDashboardScreen() {
                 const saConverted = saLeads.filter(
                   (l) => l.status === 'Confirmed' || l.status === 'Converted',
                 ).length;
+                const saRevenue = saLeads.reduce((sum, l) => sum + (l.revenueGenerated ?? 0), 0);
+                const saPayout = scopedPayoutPeople.find(
+                  (p) => p.userId === sa.userId || p.name === sa.name,
+                );
+                const saIncentive = Math.round((saPayout?.amount ?? 0) * mult);
                 const saBranch =
                   scopedBranches.find((b) => sa.branchIds.includes(b.id))?.name.replace('Nandi Toyota ', '') ??
                   'Branch';
@@ -592,9 +556,14 @@ export function SuperAdminDashboardScreen() {
                       <StatusPill label={`${saLeads.length} leads`} tone="indigo" />
                     </View>
                     <View style={styles.rowBetween}>
-                      <Text style={styles.kpiMeta}>{sa.email}</Text>
-                      <Text style={[styles.kpiMeta, { color: FEColors.successText, fontWeight: '700' }]}>
-                        {saConverted} Confirmed / Converted
+                      <Text style={styles.kpiMeta}>
+                        Converted: <Text style={{ fontWeight: '700', color: FEColors.successText }}>{saConverted}</Text>
+                      </Text>
+                      <Text style={styles.kpiMeta}>
+                        Revenue: <Text style={{ fontWeight: '700', color: FEColors.textPrimary }}>{formatINR(saRevenue)}</Text>
+                      </Text>
+                      <Text style={styles.kpiMeta}>
+                        Incentive: <Text style={{ fontWeight: '700', color: FEColors.primary }}>{formatINR(saIncentive)}</Text>
                       </Text>
                     </View>
                   </CardSurface>

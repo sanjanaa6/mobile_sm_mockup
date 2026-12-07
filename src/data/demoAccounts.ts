@@ -81,8 +81,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     assignedOnly: false,
     capabilitiesSummary: [
       'Multi-Branch & Multi-Module Admin Scope (1, 2, 3, 4 or All)',
-      'Dashboard, Leads, Payouts (Prepare/Approve), Team & Reports',
-      'Excludes Org Settings, Roles & Access, Lead Rules, Audit Log & UTR Settle',
+      'Dashboard, Leads & Team Onboarding (Scoped)',
+      'Excludes Payouts, Incentive Config/Reports, Roles, Lead Rules & Settings',
     ],
   },
   {
@@ -104,8 +104,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     assignedOnly: false,
     capabilitiesSummary: [
       'Locked Single-Branch Admin Scope (Whitefield Only)',
-      'Dashboard, Leads, Payouts (Prepare/Approve), Team & Reports',
-      'Excludes Org Settings, Roles & Access, Lead Rules, Audit Log & UTR Settle',
+      'Dashboard, Leads & Team Onboarding (Scoped)',
+      'Excludes Payouts, Incentive Config/Reports, Roles, Lead Rules & Settings',
     ],
   },
   {
@@ -266,8 +266,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     assignedOnly: false,
     capabilitiesSummary: [
       'Fixed Insurance Submodule Across Selected Branches (1, Multi, or All)',
-      'Dashboard, Leads, Payouts (Prepare/Approve), Team & Reports',
-      'Excludes Org Settings, Roles & Access, Lead Rules, Audit Log & UTR Settle',
+      'Dashboard, Leads, Profile & Onboarding (Insurance PICs only)',
+      'Excludes Payouts, Incentive Config/Reports, Roles, Lead Rules & Settings',
     ],
   },
   {
@@ -290,8 +290,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     assignedOnly: false,
     capabilitiesSummary: [
       'Fixed Insurance Submodule Across Selected Branches (Whitefield, Kanakapura, BG Road)',
-      'Dashboard, Leads, Payouts (Prepare/Approve), Team & Reports',
-      'Excludes Org Settings, Roles & Access, Lead Rules, Audit Log & UTR Settle',
+      'Dashboard, Leads, Profile & Onboarding (Insurance PICs only)',
+      'Excludes Payouts, Incentive Config/Reports, Roles, Lead Rules & Settings',
     ],
   },
   {
@@ -314,8 +314,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     assignedOnly: false,
     capabilitiesSummary: [
       'Fixed Dent Submodule Across Selected Branches (1, Multi, or All)',
-      'Dashboard, Leads, Payouts (Prepare/Approve), Team & Reports',
-      'Excludes Org Settings, Roles & Access, Lead Rules, Audit Log & UTR Settle',
+      'Dashboard, Leads, Profile & Onboarding (Dent PICs only)',
+      'Excludes Payouts, Incentive Config/Reports, Roles, Lead Rules & Settings',
     ],
   },
   {
@@ -338,8 +338,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     assignedOnly: false,
     capabilitiesSummary: [
       'Fixed Emission Submodule Across Selected Branches (1, Multi, or All)',
-      'Dashboard, Leads, Payouts (Prepare/Approve), Team & Reports',
-      'Excludes Org Settings, Roles & Access, Lead Rules, Audit Log & UTR Settle',
+      'Dashboard, Leads, Profile & Onboarding (Emission PICs only)',
+      'Excludes Payouts, Incentive Config/Reports, Roles, Lead Rules & Settings',
     ],
   },
   {
@@ -362,8 +362,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     assignedOnly: false,
     capabilitiesSummary: [
       'Fixed FC Submodule Across Selected Branches (1, Multi, or All)',
-      'Dashboard, Leads, Payouts (Prepare/Approve), Team & Reports',
-      'Excludes Org Settings, Roles & Access, Lead Rules, Audit Log & UTR Settle',
+      'Dashboard, Leads, Profile & Onboarding (FC PICs only)',
+      'Excludes Payouts, Incentive Config/Reports, Roles, Lead Rules & Settings',
     ],
   },
   {
@@ -386,8 +386,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     assignedOnly: false,
     capabilitiesSummary: [
       'Fixed Battery Submodule Across Selected Branches (1, Multi, or All)',
-      'Dashboard, Leads, Payouts (Prepare/Approve), Team & Reports',
-      'Excludes Org Settings, Roles & Access, Lead Rules, Audit Log & UTR Settle',
+      'Dashboard, Leads, Profile & Onboarding (Battery PICs only)',
+      'Excludes Payouts, Incentive Config/Reports, Roles, Lead Rules & Settings',
     ],
   },
   {
@@ -410,8 +410,8 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
     assignedOnly: false,
     capabilitiesSummary: [
       'Fixed Extended Warranty Submodule Across Selected Branches',
-      'Dashboard, Leads, Payouts (Prepare/Approve), Team & Reports',
-      'Excludes Org Settings, Roles & Access, Lead Rules, Audit Log & UTR Settle',
+      'Dashboard, Leads, Profile & Onboarding (EW PICs only)',
+      'Excludes Payouts, Incentive Config/Reports, Roles, Lead Rules & Settings',
     ],
   },
   {
