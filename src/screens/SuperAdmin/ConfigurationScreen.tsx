@@ -57,6 +57,7 @@ export function ConfigurationScreen() {
     capabilities,
     roles: scopedRoles,
     branches: scopedBranches,
+    submodules: scopedSubmodules,
     users: scopedUsers,
     incentiveSwitches: scopedSwitches,
     isSuperAdmin,
@@ -428,7 +429,12 @@ export function ConfigurationScreen() {
                 </View>
 
                 <View style={styles.ratesGrid}>
-                  {plan.rates.map((r, idx) => (
+                  {plan.rates
+                    .filter((r) => {
+                      if (isSuperAdmin || liveRole?.systemRole === 'Finance') return true;
+                      return scopedSubmodules.some((sm) => sm.name === r.submodule);
+                    })
+                    .map((r, idx) => (
                     <View key={`${r.roleName}-${r.submodule}-${idx}`} style={styles.rateBox}>
                       <Text style={styles.rateRole}>{r.roleName} · {r.submodule}</Text>
                       <Text style={styles.rateVal}>₹{r.amount}</Text>

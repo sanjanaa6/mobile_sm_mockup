@@ -34,6 +34,7 @@ export function SuperAdminDashboardScreen() {
     isSuperAdmin,
     isSingleBranchOnly,
     isFixedSubmoduleOnly,
+    isAssignedOnly,
     scopeTitle,
     liveRole,
     capabilities,
@@ -74,24 +75,88 @@ export function SuperAdminDashboardScreen() {
   };
 
   const metrics = useMemo(() => {
-    const branches = activeBranch ? [activeBranch] : branchOptions;
     const allowedSubSet = new Set(scopedSubmodules.map((s) => s.name));
+    if (liveRole?.systemRole === 'Team Lead') {
+      const teamLeads = scopedLeads.filter((l) => {
+        if (activeBranch && l.branchId !== activeBranch.id) return false;
+        if (effectiveSubmodule && l.submodule !== effectiveSubmodule) return false;
+        if (recommendation !== 'all' && l.recommendationType !== recommendation) return false;
+        return true;
+      });
+      const qualifiedRev = Math.round(
+        teamLeads.reduce((sum, l) => sum + l.potentialRevenue, 0) * mult,
+      );
+      const totalRev = Math.round(
+        teamLeads.reduce((sum, l) => sum + (l.revenueGenerated ?? 0), 0) * mult,
+      );
+      const saRev = totalRev;
+      const backendRev = 0;
+      const revProgress = qualifiedRev > 0 ? Math.min(100, Math.round((totalRev / qualifiedRev) * 100)) : 0;
+
+      const coldLeads = teamLeads.filter((l) => l.status === 'Cold').length;
+      const qualifiedLeads = teamLeads.length - coldLeads;
+      const convertedLeads = teamLeads.filter((l) => l.status === 'Converted').length;
+      const followUp = teamLeads.filter((l) => l.status === 'Follow Up').length;
+      const outOfReach = teamLeads.filter((l) => l.status === 'Out of Reach').length;
+      const confirmed = teamLeads.filter((l) => l.status === 'Confirmed').length;
+      const leadLost = teamLeads.filter((l) => l.status === 'Lead Lost' || l.status === 'Closed').length;
+
+      const visibleMods = scopedSubmodules.filter((sm) =>
+        !effectiveSubmodule ? true : sm.name === effectiveSubmodule,
+      );
+      const modRows = visibleMods
+        .map((sm) => {
+          const rev = Math.round(
+            teamLeads
+              .filter((l) => l.submodule === sm.name)
+              .reduce((sum, l) => sum + (l.revenueGenerated ?? 0), 0) * mult,
+          );
+          return { name: sm.name, rev };
+        })
+        .filter((m) => m.rev > 0 || visibleMods.length === 1);
+      const maxModRev = Math.max(1, ...modRows.map((m) => m.rev));
+
+      return {
+        totalRev,
+        qualifiedRev,
+        saRev,
+        backendRev,
+        revProgress,
+        totalLeads: teamLeads.length,
+        coldLeads,
+        qualifiedLeads,
+        convertedLeads,
+        followUp,
+        outOfReach,
+        confirmed,
+        leadLost,
+        modRows: modRows.map((m) => ({
+          ...m,
+          pct: Math.round((m.rev / maxModRev) * 100),
+          color: SUBMODULE_REVENUE_COLORS[m.name] ?? FEColors.primary,
+        })),
+      };
+    }
+
+    const branches = activeBranch ? [activeBranch] : branchOptions;
     const subCountRatio = Math.max(1, scopedSubmodules.length) / 6;
 
+    const assignedFactor = isAssignedOnly ? 0.55 : 1;
     const recFactor = recommendation === 'Live' ? 0.64 : recommendation === 'Backdated' ? 0.36 : 1;
-    const subFactor = submodule ? 0.24 : subCountRatio;
+    const subFactor = (effectiveSubmodule && scopedSubmodules.length > 1 ? 0.24 : subCountRatio) * assignedFactor;
 
     const qualifiedRev = Math.round(
       branches.reduce(
         (sum, b) =>
           sum +
           b.submodules
-            .filter((sm) => allowedSubSet.has(sm.name) && (!submodule ? true : sm.name === submodule))
+            .filter((sm) => allowedSubSet.has(sm.name) && (!effectiveSubmodule ? true : sm.name === effectiveSubmodule))
             .reduce((s2, sm) => s2 + sm.potentialRevenue, 0),
         0,
       ) *
         mult *
-        recFactor,
+        recFactor *
+        assignedFactor,
     );
 
     const totalRev = Math.round(
@@ -117,12 +182,14 @@ export function SuperAdminDashboardScreen() {
     const confirmed = Math.round(qualifiedLeads * 0.31);
     const leadLost = Math.max(0, qualifiedLeads - followUp - outOfReach - confirmed);
 
-    const modRows = scopedSubmodules
-      .filter((sm) => (!submodule ? true : sm.name === submodule))
-      .map((sm, idx) => {
-        const rev = Math.round(totalRev * ([0.34, 0.24, 0.16, 0.12, 0.08, 0.06][idx] ?? 0.14));
-        return { name: sm.name, rev };
-      });
+    const visibleMods = scopedSubmodules.filter((sm) =>
+      !effectiveSubmodule ? true : sm.name === effectiveSubmodule,
+    );
+    const modRows = visibleMods.map((sm, idx) => {
+      const share = visibleMods.length === 1 ? 1 : ([0.34, 0.24, 0.16, 0.12, 0.08, 0.06][idx] ?? 0.14);
+      const rev = Math.round(totalRev * share);
+      return { name: sm.name, rev };
+    });
     const maxModRev = Math.max(1, ...modRows.map((m) => m.rev));
 
     return {
@@ -145,7 +212,7 @@ export function SuperAdminDashboardScreen() {
         color: SUBMODULE_REVENUE_COLORS[m.name] ?? FEColors.primary,
       })),
     };
-  }, [activeBranch, branchOptions, scopedSubmodules, submodule, recommendation, mult]);
+  }, [activeBranch, branchOptions, scopedSubmodules, effectiveSubmodule, recommendation, mult, isAssignedOnly, liveRole?.systemRole, scopedLeads]);
 
   if (!capabilities.screens.dashboard) {
     return (
@@ -182,7 +249,7 @@ export function SuperAdminDashboardScreen() {
         subtitle={
           isSuperAdmin
             ? 'Monitor and manage your business metrics'
-            : `${liveRole?.name ?? 'Branch Admin'} · Scoped metrics`
+            : `${liveRole?.name ?? 'Branch Admin'} · ${isAssignedOnly ? 'Assigned queue metrics' : 'Scoped metrics'}`
         }
         rightAction={<StatusPill label={scopeTitle} tone="indigo" />}
       />
@@ -501,7 +568,7 @@ export function SuperAdminDashboardScreen() {
             {reportingDescendants.length === 0 ? (
               <CardSurface>
                 <Text style={styles.sectionSub}>
-                  No Service Advisors currently report to you. Assign SAs in Onboarding to track them here.
+                  No Service Advisors are assigned to you yet. Ask an Admin to assign SAs to your team.
                 </Text>
               </CardSurface>
             ) : (

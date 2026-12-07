@@ -60,6 +60,8 @@ export function AllLeadsScreen() {
     reportingDescendants,
     scopeTitle,
     isSuperAdmin,
+    isFixedSubmoduleOnly,
+    isAssignedOnly,
   } = useAdminScope();
 
   const [activeViewId, setActiveViewId] = useState('v-all');
@@ -67,7 +69,8 @@ export function AllLeadsScreen() {
   const [branchId, setBranchId] = useState<number>(0);
   const [submodule, setSubmodule] = useState<SubmoduleName | ''>('');
   const [recommendation, setRecommendation] = useState<RecommendationFilter>('all');
-  const [teamOnly, setTeamOnly] = useState(false);
+  const [insuranceProtect, setInsuranceProtect] = useState<'all' | 'Toyota Protect' | 'Non Toyota Protect'>('all');
+  const [dentSeverity, setDentSeverity] = useState<'all' | 'Major' | 'Medium' | 'Minor'>('all');
   const [search, setSearch] = useState('');
   const [clickedIds, setClickedIds] = useState<Set<number>>(new Set());
 
@@ -75,12 +78,25 @@ export function AllLeadsScreen() {
   const [saveViewOpen, setSaveViewOpen] = useState(false);
   const [viewName, setViewName] = useState('');
 
+  const scopedSubSet = useMemo(() => new Set(scopedSubmodules.map((s) => s.name)), [scopedSubmodules]);
+  const effectiveSubmodule: SubmoduleName | '' =
+    isFixedSubmoduleOnly && scopedSubmodules.length === 1
+      ? scopedSubmodules[0].name
+      : submodule && scopedSubSet.has(submodule)
+        ? submodule
+        : '';
+
+  const visibleSavedViews = useMemo(
+    () => store.savedViews.filter((v) => !v.submodule || scopedSubSet.has(v.submodule)),
+    [store.savedViews, scopedSubSet],
+  );
+
   const applyView = (viewId: string) => {
     setActiveViewId(viewId);
-    const v = store.savedViews.find((x) => x.id === viewId);
+    const v = visibleSavedViews.find((x) => x.id === viewId);
     if (!v) return;
     setStatus(v.status);
-    setSubmodule(v.submodule);
+    setSubmodule(isFixedSubmoduleOnly ? '' : v.submodule);
     setRecommendation(v.recommendation);
   };
 
@@ -90,11 +106,20 @@ export function AllLeadsScreen() {
     setBranchId(0);
     setSubmodule('');
     setRecommendation('all');
-    setTeamOnly(false);
+    setInsuranceProtect('all');
+    setDentSeverity('all');
     setSearch('');
   };
 
-  const hasFilters = Boolean(status || branchId || submodule || recommendation !== 'all' || teamOnly || search.trim());
+  const hasFilters = Boolean(
+    status ||
+      branchId ||
+      (!isFixedSubmoduleOnly && submodule) ||
+      recommendation !== 'all' ||
+      insuranceProtect !== 'all' ||
+      dentSeverity !== 'all' ||
+      search.trim(),
+  );
 
   const counts = useMemo(() => {
     const map: Record<string, number> = { '': scopedLeads.length };
@@ -106,26 +131,43 @@ export function AllLeadsScreen() {
     return map;
   }, [scopedLeads]);
 
-  const reportingNames = useMemo(
-    () => new Set(reportingDescendants.map((u) => u.name)),
-    [reportingDescendants],
-  );
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return scopedLeads.filter((l) => {
-      if (teamOnly && !reportingNames.has(l.createdBy)) return false;
       if (status && l.status !== status) return false;
       if (branchId && l.branchId !== branchId) return false;
-      if (submodule && l.submodule !== submodule) return false;
+      if (effectiveSubmodule && l.submodule !== effectiveSubmodule) return false;
       if (recommendation !== 'all' && l.recommendationType !== recommendation) return false;
+      if (
+        effectiveSubmodule === 'Insurance' &&
+        insuranceProtect !== 'all' &&
+        l.submoduleDetails['Insurance Protect'] !== insuranceProtect
+      ) {
+        return false;
+      }
+      if (
+        effectiveSubmodule === 'Dent' &&
+        dentSeverity !== 'all' &&
+        l.submoduleDetails['Max Severity'] !== dentSeverity
+      ) {
+        return false;
+      }
       if (q) {
         const hay = `${l.registrationNumber} ${l.customerName} ${l.model} ${l.submodule} ${l.createdBy}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [scopedLeads, teamOnly, reportingNames, status, branchId, submodule, recommendation, search]);
+  }, [
+    scopedLeads,
+    status,
+    branchId,
+    effectiveSubmodule,
+    recommendation,
+    insuranceProtect,
+    dentSeverity,
+    search,
+  ]);
 
   const handleOpenLead = (leadId: number) => {
     setClickedIds((prev) => new Set([...prev, leadId]));
@@ -137,7 +179,7 @@ export function AllLeadsScreen() {
     createSavedView({
       name: viewName.trim(),
       status,
-      submodule,
+      submodule: effectiveSubmodule,
       recommendation,
     });
     setViewName('');
@@ -166,7 +208,9 @@ export function AllLeadsScreen() {
         subtitle={
           isSuperAdmin
             ? 'Filter, inspect saved views, or open lead details'
-            : `Scoped Leads · ${scopeTitle}`
+            : isAssignedOnly
+              ? `Assigned Leads · ${scopeTitle}`
+              : `Scoped Leads · ${scopeTitle}`
         }
       />
 
@@ -198,7 +242,7 @@ export function AllLeadsScreen() {
 
         {/* Saved Views Tabs */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rowScroll}>
-          {store.savedViews.map((v) => (
+          {visibleSavedViews.map((v) => (
             <View key={v.id} style={styles.viewChipWrap}>
               <FilterChip
                 label={v.name}
@@ -241,10 +285,9 @@ export function AllLeadsScreen() {
             style={{ flex: 1 }}
           />
           {reportingDescendants.length > 0 ? (
-            <FilterChip
-              label={`My SA Team (${reportingDescendants.length})`}
-              active={teamOnly}
-              onPress={() => setTeamOnly((v) => !v)}
+            <StatusPill
+              label={`${reportingDescendants.length} Reporting SA${reportingDescendants.length === 1 ? '' : 's'}`}
+              tone="indigo"
             />
           ) : null}
           {hasFilters ? (
@@ -334,34 +377,82 @@ export function AllLeadsScreen() {
           </>
         ) : null}
 
-        {scopedSubmodules.length > 1 ? (
+        {scopedSubmodules.length > 1 && !isFixedSubmoduleOnly ? (
           <>
             <Text style={styles.filterHeading}>Submodule</Text>
             <View style={styles.wrapRow}>
-              <FilterChip label="All" active={submodule === ''} onPress={() => setSubmodule('')} />
+              <FilterChip
+                label="All"
+                active={submodule === ''}
+                onPress={() => {
+                  setSubmodule('');
+                  setInsuranceProtect('all');
+                  setDentSeverity('all');
+                }}
+              />
               {scopedSubmodules.map((sm) => (
                 <FilterChip
                   key={sm.id}
                   label={sm.name}
                   active={submodule === sm.name}
-                  onPress={() => setSubmodule(sm.name)}
+                  onPress={() => {
+                    setSubmodule(sm.name);
+                    if (sm.name !== 'Insurance') setInsuranceProtect('all');
+                    if (sm.name !== 'Dent') setDentSeverity('all');
+                  }}
                 />
               ))}
             </View>
           </>
         ) : null}
 
-        <Text style={styles.filterHeading}>Recommendation</Text>
-        <View style={styles.wrapRow}>
-          {(['all', 'Live', 'Backdated'] as const).map((r) => (
-            <FilterChip
-              key={r}
-              label={r === 'all' ? 'All' : r}
-              active={recommendation === r}
-              onPress={() => setRecommendation(r)}
-            />
-          ))}
-        </View>
+        {effectiveSubmodule === 'Insurance' ? (
+          <>
+            <Text style={styles.filterHeading}>Insurance Protect</Text>
+            <View style={styles.wrapRow}>
+              {(['all', 'Toyota Protect', 'Non Toyota Protect'] as const).map((prot) => (
+                <FilterChip
+                  key={prot}
+                  label={prot === 'all' ? 'All' : prot}
+                  active={insuranceProtect === prot}
+                  onPress={() => setInsuranceProtect(prot)}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        {effectiveSubmodule === 'Dent' ? (
+          <>
+            <Text style={styles.filterHeading}>Dent Severity</Text>
+            <View style={styles.wrapRow}>
+              {(['all', 'Major', 'Medium', 'Minor'] as const).map((sev) => (
+                <FilterChip
+                  key={sev}
+                  label={sev === 'all' ? 'All' : sev}
+                  active={dentSeverity === sev}
+                  onPress={() => setDentSeverity(sev)}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
+
+        {effectiveSubmodule === 'Insurance' ? (
+          <>
+            <Text style={styles.filterHeading}>Recommendation</Text>
+            <View style={styles.wrapRow}>
+              {(['all', 'Live', 'Backdated'] as const).map((r) => (
+                <FilterChip
+                  key={r}
+                  label={r === 'all' ? 'All' : r}
+                  active={recommendation === r}
+                  onPress={() => setRecommendation(r)}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
 
         <ActionButton
           label="Apply Filters"

@@ -191,6 +191,7 @@ export function OnboardingScreen() {
   const {
     store,
     isSuperAdmin,
+    liveRole,
     scopeTitle,
     capabilities,
     branches: scopedBranches,
@@ -1141,9 +1142,15 @@ export function OnboardingScreen() {
               </View>
             ) : (
               <View style={styles.wrapRow}>
-                {ADDITIONAL_ROLE_CANDIDATES.filter(
-                  (rn) => rn !== selectedEditRole?.name && (isSuperAdmin || rn !== 'Accounts Executive'),
-                ).map((rn) => (
+                {ADDITIONAL_ROLE_CANDIDATES.filter((rn) => {
+                  if (rn === selectedEditRole?.name) return false;
+                  if (isSuperAdmin) return true;
+                  if (rn === 'Accounts Executive') return false;
+                  if (liveRole?.policyKind === 'module_manager') {
+                    return rn === 'Branch Service Advisor PIC';
+                  }
+                  return true;
+                }).map((rn) => (
                   <FilterChip
                     key={rn}
                     label={rn}

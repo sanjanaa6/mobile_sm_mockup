@@ -523,7 +523,7 @@ const initialRoles: RoleConfigRecord[] = [
     platforms: ['web', 'mobile'],
     webScreens: ['dashboard', 'leads'],
     mobileScreens: ['mobile.dashboard', 'mobile.profile'],
-    permissions: ['analytics.read', 'leads.read', 'leads.assign', 'leads.update'],
+    permissions: ['analytics.read', 'leads.read', 'leads.update'],
     policyKind: 'pic',
     branchSelection: 'single',
     submoduleSelection: 'fixed',
@@ -623,6 +623,24 @@ const initialRoles: RoleConfigRecord[] = [
     contactEditScope: 'none',
   },
   {
+    id: 21,
+    name: 'FC Primary PIC',
+    systemRole: 'PIC',
+    source: 'explicit',
+    locked: false,
+    platforms: ['web', 'mobile'],
+    webScreens: ['dashboard', 'analytics', 'leads'],
+    mobileScreens: ['mobile.dashboard', 'mobile.leaderboard', 'mobile.profile'],
+    permissions: ['analytics.read', 'leads.read', 'leads.assign', 'leads.update'],
+    policyKind: 'pic',
+    branchSelection: 'single',
+    submoduleSelection: 'fixed',
+    fixedSubmoduleName: 'FC',
+    reportingPolicy: 'module_manager',
+    onboardScope: 'none',
+    contactEditScope: 'none',
+  },
+  {
     id: 17,
     name: 'Branch Admin',
     systemRole: 'Admin',
@@ -658,36 +676,83 @@ const initialRoles: RoleConfigRecord[] = [
   },
 ];
 
-const rawInitialUsers: OrgUserRecord[] = DEMO_ACCOUNTS.map((acc) => {
-  const role = initialRoles.find((r) => r.name === acc.roleName);
-  return {
-    userId: acc.id,
-    empId: acc.empId,
-    name: acc.name,
-    email: acc.email,
-    phone: `+9198450${String(acc.id).padStart(5, '0')}`,
-    roleId: role?.id ?? 6,
-    roleName: acc.roleName,
-    systemRole: acc.systemRole,
+const rawInitialUsers: OrgUserRecord[] = [
+  ...DEMO_ACCOUNTS.map((acc) => {
+    const role = initialRoles.find((r) => r.name === acc.roleName);
+    return {
+      userId: acc.id,
+      empId: acc.empId,
+      name: acc.name,
+      email: acc.email,
+      phone: `+9198450${String(acc.id).padStart(5, '0')}`,
+      roleId: role?.id ?? 6,
+      roleName: acc.roleName,
+      systemRole: acc.systemRole,
+      additionalRoles: [],
+      branchIds: acc.branchIds
+        ? acc.branchIds
+        : acc.branchScope.includes('All')
+          ? [1, 20, 21, 23, 24, 30, 31]
+          : acc.branchScope.includes('Whitefield')
+            ? [20]
+            : [1],
+      submodules: acc.submodules
+        ? (acc.submodules as SubmoduleName[])
+        : acc.submoduleName
+          ? [acc.submoduleName as SubmoduleName]
+          : role?.submoduleSelection === 'none'
+            ? []
+            : (['Insurance', 'Dent', 'Extended Warranty', 'Battery', 'FC', 'Emission'] as SubmoduleName[]),
+      reportingToName: null,
+      isActive: true,
+    };
+  }),
+  {
+    userId: 22,
+    empId: 'NT-SA-1022',
+    name: 'Gopal Krishna G',
+    email: 'gopal@nanditoyota.com',
+    phone: '+919845001022',
+    roleId: 14,
+    roleName: 'Service Advisor',
+    systemRole: 'Service Advisor',
     additionalRoles: [],
-    branchIds: acc.branchIds
-      ? acc.branchIds
-      : acc.branchScope.includes('All')
-        ? [1, 20, 21, 23, 24, 30, 31]
-        : acc.branchScope.includes('Whitefield')
-          ? [20]
-          : [1],
-    submodules: acc.submodules
-      ? (acc.submodules as SubmoduleName[])
-      : acc.submoduleName
-        ? [acc.submoduleName as SubmoduleName]
-        : role?.submoduleSelection === 'none'
-          ? []
-          : ['Insurance', 'Dent', 'Extended Warranty', 'Battery', 'FC', 'Emission'],
-    reportingToName: null,
+    branchIds: [20],
+    submodules: [],
+    reportingToName: 'Sneha Kulkarni',
     isActive: true,
-  };
-});
+  },
+  {
+    userId: 23,
+    empId: 'NT-SA-1023',
+    name: 'Suresh S',
+    email: 'suresh@nanditoyota.com',
+    phone: '+919845001023',
+    roleId: 14,
+    roleName: 'Service Advisor',
+    systemRole: 'Service Advisor',
+    additionalRoles: [],
+    branchIds: [21],
+    submodules: [],
+    reportingToName: 'Rohan Hegde',
+    isActive: true,
+  },
+  {
+    userId: 24,
+    empId: 'NT-SA-1024',
+    name: 'Adesh Kumar',
+    email: 'adesh@nanditoyota.com',
+    phone: '+919845001024',
+    roleId: 14,
+    roleName: 'Service Advisor',
+    systemRole: 'Service Advisor',
+    additionalRoles: [],
+    branchIds: [23],
+    submodules: [],
+    reportingToName: 'Kavya Nair',
+    isActive: true,
+  },
+];
 
 export function getReportingCandidates(
   users: OrgUserRecord[],
@@ -736,7 +801,7 @@ const initialUsers: OrgUserRecord[] = rawInitialUsers.map((u) => {
   const candidates = getReportingCandidates(rawInitialUsers, initialRoles, role, u.branchIds, u.submodules);
   return {
     ...u,
-    reportingToName: candidates[0]?.name ?? null,
+    reportingToName: u.reportingToName ?? candidates[0]?.name ?? null,
   };
 });
 
@@ -770,9 +835,10 @@ const initialLeads: LeadRecord[] = [
     createdAt: 'Today, 09:40 AM',
     submoduleDetails: {
       Provider: 'ICICI Lombard',
+      'Policy Number': 'ICICI-KA01-99421',
       'First Party Expiry': '2026-12-20',
       'Third Party Expiry': '2027-03-14',
-      'Insurance Protect': 'Yes',
+      'Insurance Protect': 'Toyota Protect',
     },
     history: [
       { id: 'h1', at: 'Today, 09:45 AM', actor: 'Pallavi', summary: 'Assigned Secondary PIC Nithya J N' },
@@ -807,9 +873,15 @@ const initialLeads: LeadRecord[] = [
     notes: 'Rear bumper scratch + right fender dent repaired & billed.',
     createdAt: 'Yesterday, 03:20 PM',
     submoduleDetails: {
+      'Front View': 'No Damage',
+      'Right View': 'Damaged · Right Fender (Major)',
+      'Left View': 'No Damage',
+      'Rear View': 'Damaged · Rear Bumper (Medium)',
+      'Max Severity': 'Major',
       'Damage Panels': 'Rear Bumper, Right Fender',
       'Images Captured': '4 Angles',
       'Estimate Amount': '₹34,500',
+      Citation: 'Dent / Scrape on Rear Bumper & Right Fender',
     },
     history: [
       { id: 'h3', at: 'Today, 10:15 AM', actor: 'Sunil S P', summary: 'Marked Converted with ₹34,500 revenue' },
@@ -844,6 +916,8 @@ const initialLeads: LeadRecord[] = [
     notes: 'Battery CCA health at 58%; shared Amaron DIN60 quote.',
     createdAt: 'Yesterday, 11:10 AM',
     submoduleDetails: {
+      'Registration Date': '2024-01-19',
+      'Expiry Date': '2027-01-19',
       'Current Voltage': '11.9 V',
       'Health Status': '58% (Replace Soon)',
       Brand: 'Toyota Genuine / Amaron',
@@ -880,8 +954,8 @@ const initialLeads: LeadRecord[] = [
     notes: '5th year Extended Warranty confirmed; invoice pending.',
     createdAt: '2 days ago',
     submoduleDetails: {
+      'OE Warranty Expiry': '2026-12-30',
       'Package Tier': '5th Year / 1,20,000 km',
-      'Warranty Expiry': '2026-12-30',
       Eligibility: 'Eligible (Verified)',
     },
     history: [
@@ -908,7 +982,7 @@ const initialLeads: LeadRecord[] = [
     purposeOfVisit: 'Periodic Maintenance Service',
     createdBy: 'Swasthika',
     createdByRole: 'AI',
-    assignedPic: 'Nithya J N',
+    assignedPic: 'Swasthika',
     potentialRevenue: 28000,
     revenueGenerated: null,
     followUpDate: '2026-12-05',
@@ -917,11 +991,13 @@ const initialLeads: LeadRecord[] = [
     createdAt: '3 days ago',
     submoduleDetails: {
       Provider: 'HDFC Ergo',
-      'First Party Expiry': '2026-11-28 (Expired)',
-      'Insurance Protect': 'No',
+      'Policy Number': 'HDFC-KA04-55120',
+      'First Party Expiry': '2026-11-28',
+      'Third Party Expiry': '2027-02-22',
+      'Insurance Protect': 'Non Toyota Protect',
     },
     history: [
-      { id: 'h7', at: 'Yesterday, 05:30 PM', actor: 'Nithya J N', summary: 'Marked Out of Reach after 2 attempts' },
+      { id: 'h7', at: 'Yesterday, 05:30 PM', actor: 'Swasthika', summary: 'Marked Out of Reach after 2 attempts' },
     ],
   },
   {
@@ -952,7 +1028,7 @@ const initialLeads: LeadRecord[] = [
     notes: 'Customer already completed PUC certificate outside.',
     createdAt: '4 days ago',
     submoduleDetails: {
-      'PUC Expiry': '2027-02-10',
+      'Expiry Date': '2027-02-10',
       'Fuel Norm': 'BS6',
     },
     history: [
@@ -987,9 +1063,15 @@ const initialLeads: LeadRecord[] = [
     notes: 'Left rear door denting + painting completed at Whitefield bodyshop.',
     createdAt: 'Today, 08:30 AM',
     submoduleDetails: {
+      'Front View': 'No Damage',
+      'Right View': 'No Damage',
+      'Left View': 'Damaged · Left Rear Door, Quarter Panel (Major)',
+      'Rear View': 'No Damage',
+      'Max Severity': 'Major',
       'Damage Panels': 'Left Rear Door, Quarter Panel',
-      'Images Captured': '5 Angles',
+      'Images Captured': '4 Angles',
       'Estimate Amount': '₹25,200',
+      Citation: 'Left Rear Door + Quarter Panel Dent',
     },
     history: [
       { id: 'h9', at: 'Today, 11:05 AM', actor: 'Madhu K', summary: 'Marked Converted with ₹25,200 revenue' },
@@ -1024,8 +1106,10 @@ const initialLeads: LeadRecord[] = [
     createdAt: 'Yesterday, 05:00 PM',
     submoduleDetails: {
       Provider: 'Bajaj Allianz',
+      'Policy Number': 'BAJAJ-KA51-66219',
       'First Party Expiry': '2026-12-14',
-      'Insurance Protect': 'Yes',
+      'Third Party Expiry': '2027-06-18',
+      'Insurance Protect': 'Toyota Protect',
     },
     history: [
       { id: 'h10', at: 'Yesterday, 05:20 PM', actor: 'Nithya J N', summary: 'Confirmed Insurance renewal plan' },
@@ -1051,7 +1135,7 @@ const initialLeads: LeadRecord[] = [
     purposeOfVisit: 'Periodic Maintenance Service',
     createdBy: 'Darshan V L',
     createdByRole: 'SA',
-    assignedPic: 'Josvin',
+    assignedPic: 'Karthik M',
     potentialRevenue: 14200,
     revenueGenerated: null,
     followUpDate: '2026-12-09',
@@ -1059,11 +1143,91 @@ const initialLeads: LeadRecord[] = [
     notes: 'RTO fitness inspection booked for next week at Hosur Road.',
     createdAt: 'Today, 09:10 AM',
     submoduleDetails: {
-      'FC Due Date': '2026-12-18',
+      'Expiry Date': '2026-12-18',
       'Inspection Status': 'Eligible',
     },
     history: [
       { id: 'h11', at: 'Today, 09:15 AM', actor: 'Darshan V L', summary: 'Captured Backdated FC lead (Qualified)' },
+    ],
+  },
+  {
+    id: 1010,
+    registrationNumber: 'KA03MN8812',
+    make: 'Toyota',
+    model: 'Hyryder',
+    color: 'Midnight Black',
+    fuelType: 'Hybrid',
+    vin: 'MBJ510776655',
+    registeredDate: '2023-09-14',
+    customerName: 'Harish Kamath',
+    customerPhone: '+919845771122',
+    customerEmail: 'harish.k@gmail.com',
+    branchId: 20,
+    branchName: 'Nandi Toyota Whitefield',
+    submodule: 'Insurance',
+    recommendationType: 'Live',
+    status: 'Converted',
+    purposeOfVisit: 'Periodic Maintenance Service',
+    createdBy: 'Gopal Krishna G',
+    createdByRole: 'SA',
+    assignedPic: 'Swasthika',
+    potentialRevenue: 22000,
+    revenueGenerated: 21500,
+    followUpDate: null,
+    updateReason: 'Renewal policy issued on delivery',
+    notes: 'Converted with zero-dep renewal.',
+    createdAt: 'Yesterday, 11:30 AM',
+    submoduleDetails: {
+      Provider: 'ICICI Lombard',
+      'Policy Number': 'ICICI-KA03-88120',
+      'First Party Expiry': '2027-12-10',
+      'Third Party Expiry': '2028-09-14',
+      'Insurance Protect': 'Toyota Protect',
+    },
+    history: [
+      { id: 'h12', at: 'Yesterday, 04:15 PM', actor: 'Swasthika', summary: 'Marked Converted with ₹21,500 revenue' },
+    ],
+  },
+  {
+    id: 1011,
+    registrationNumber: 'KA05PQ9120',
+    make: 'Toyota',
+    model: 'Fortuner',
+    color: 'Pearl White',
+    fuelType: 'Diesel',
+    vin: 'MBJ511442233',
+    registeredDate: '2022-11-20',
+    customerName: 'Lakshmi Prasad',
+    customerPhone: '+919900443322',
+    customerEmail: 'lakshmi.p@gmail.com',
+    branchId: 23,
+    branchName: 'Nandi Toyota Kanakapura Road',
+    submodule: 'Dent',
+    recommendationType: 'Live',
+    status: 'Follow Up',
+    purposeOfVisit: 'Body & Paint Repair',
+    createdBy: 'Adesh Kumar',
+    createdByRole: 'SA',
+    assignedPic: 'Madhu K',
+    potentialRevenue: 19500,
+    revenueGenerated: null,
+    followUpDate: '2026-12-09',
+    updateReason: 'Awaiting insurance claim approval',
+    notes: 'Left bumper dent & paint estimate shared.',
+    createdAt: 'Today, 10:05 AM',
+    submoduleDetails: {
+      'Front View': 'Damaged · Front Bumper (Medium)',
+      'Right View': 'No Damage',
+      'Left View': 'No Damage',
+      'Rear View': 'No Damage',
+      'Max Severity': 'Medium',
+      'Damage Panels': 'Front Bumper',
+      'Images Captured': '4 Angles',
+      'Estimate Amount': '₹19,500',
+      Citation: 'Front Bumper Dent & Scuff',
+    },
+    history: [
+      { id: 'h13', at: 'Today, 10:15 AM', actor: 'Adesh Kumar', summary: 'Captured Dent lead at Kanakapura Rd check-in' },
     ],
   },
 ];
@@ -1107,7 +1271,7 @@ let state: SuperAdminState = {
       ],
     },
   ],
-  incentiveSwitches: initialBranches.slice(0, 3).flatMap((b) =>
+  incentiveSwitches: initialBranches.flatMap((b) =>
     ALL_SUBMODULES.map((sm) => ({
       id: `sw-${b.id}-${sm.id}`,
       branchId: b.id,
@@ -1352,7 +1516,9 @@ export function getEffectiveAccountByEmail(email: string): DemoAccount | null {
     submoduleName,
     allowedPlatforms: [...role.platforms],
     canAssignLeads: role.permissions.includes('leads.assign'),
-    assignedOnly: role.systemRole === 'Service Advisor' || role.systemRole === 'PIC',
+    assignedOnly:
+      role.systemRole === 'Service Advisor' ||
+      (role.systemRole === 'PIC' && role.name.toLowerCase().includes('secondary')),
     capabilitiesSummary: [
       ...(role.permissions.length > 0 ? [`Permissions: ${role.permissions.join(', ')}`] : ['No capability permissions']),
       ...(role.webScreens.length > 0 ? [`Web Screens: ${role.webScreens.join(', ')}`] : []),
@@ -1398,6 +1564,7 @@ export interface ScopedAdminView {
   isScopedAdmin: boolean;
   isSingleBranchOnly: boolean;
   isFixedSubmoduleOnly: boolean;
+  isAssignedOnly: boolean;
   canAccessSettings: boolean;
   scopeTitle: string;
   capabilities: ScopedCapabilities;
@@ -1465,7 +1632,7 @@ export function resolveScopedAdminData(
   const isAssignedOnly = Boolean(
     liveRole &&
       liveRole.policyKind === 'pic' &&
-      (liveRole.name.toLowerCase().includes('secondary') || !liveRole.permissions.includes('leads.assign')),
+      liveRole.name.toLowerCase().includes('secondary'),
   );
 
   if (isSuperAdmin || !liveUser || !liveRole) {
@@ -1476,6 +1643,7 @@ export function resolveScopedAdminData(
       isScopedAdmin: false,
       isSingleBranchOnly: false,
       isFixedSubmoduleOnly: false,
+      isAssignedOnly: false,
       canAccessSettings: true,
       scopeTitle: `Org Scope (${snapshot.branches.length})`,
       capabilities: fullCapabilities,
@@ -1549,8 +1717,7 @@ export function resolveScopedAdminData(
   const onboardableRoles = snapshot.roles.filter((r) => {
     if (r.locked || r.policyKind === 'superadmin') return false;
     if (liveRole.policyKind === 'module_manager' && liveRole.fixedSubmoduleName) {
-      if (r.fixedSubmoduleName) return r.fixedSubmoduleName === liveRole.fixedSubmoduleName;
-      return r.systemRole === 'Service Advisor' || r.systemRole === 'Team Lead';
+      return r.policyKind === 'pic' && r.fixedSubmoduleName === liveRole.fixedSubmoduleName;
     }
     if (liveRole.policyKind === 'branch_admin') {
       if (r.policyKind === 'branch_admin' || r.systemRole === 'Finance') return false;
@@ -1589,6 +1756,7 @@ export function resolveScopedAdminData(
     isScopedAdmin,
     isSingleBranchOnly,
     isFixedSubmoduleOnly,
+    isAssignedOnly,
     canAccessSettings: false,
     scopeTitle,
     capabilities,
@@ -1603,10 +1771,14 @@ export function resolveScopedAdminData(
     users: snapshot.users.filter((u) => {
       if (u.roleName === 'SuperAdmin') return false;
       const uRole = snapshot.roles.find((r) => r.id === u.roleId);
+      if (!u.branchIds.some((id) => branchSet.has(id))) return false;
+      if (liveRole.policyKind === 'module_manager') {
+        if (uRole?.policyKind !== 'pic') return false;
+        return u.submodules.some((s) => subSet.has(s));
+      }
       if (liveRole.policyKind === 'branch_admin') {
         if (uRole?.policyKind === 'branch_admin' || u.systemRole === 'Finance') return false;
       }
-      if (!u.branchIds.some((id) => branchSet.has(id))) return false;
       if (hasSubmoduleRestriction && u.submodules.length > 0) {
         return u.submodules.some((s) => subSet.has(s));
       }
@@ -1704,6 +1876,33 @@ export function updateLeadDetails(
         ...l,
         ...patch,
         history: [{ id: `hist-${seq++}`, at: 'Just now', actor: 'Sanjana', summary }, ...l.history],
+      };
+    }),
+  };
+  notify();
+}
+
+export function updateLeadSubmoduleDetails(
+  leadId: number,
+  patch: Record<string, string>,
+  actorName = 'Sanjana',
+) {
+  state = {
+    ...state,
+    leads: state.leads.map((l) => {
+      if (l.id !== leadId) return l;
+      return {
+        ...l,
+        submoduleDetails: { ...l.submoduleDetails, ...patch },
+        history: [
+          {
+            id: `hist-${seq++}`,
+            at: 'Just now',
+            actor: actorName,
+            summary: `Updated ${l.submodule} details`,
+          },
+          ...l.history,
+        ],
       };
     }),
   };

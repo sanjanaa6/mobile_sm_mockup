@@ -67,6 +67,7 @@ export function MoreMenuScreen() {
     canAccessSettings,
     capabilities,
     isSuperAdmin,
+    isAssignedOnly,
     scopeTitle,
   } = useAdminScope();
   const canShowConfig =
@@ -184,7 +185,13 @@ export function MoreMenuScreen() {
             {isSuperAdmin
               ? 'Full organization governance active across Dashboard, Leads, Payouts, Team Onboarding, Configuration, Incentive Reports, Audit Log, and Visit Settings.'
               : liveRole?.policyKind === 'pic'
-                ? `Single-branch PIC workspace for ${branches[0]?.name ?? 'branch'} (${submodules[0]?.name ?? 'module'}).${liveUser?.reportingToName ? ` Reports to ${liveUser.reportingToName}.` : ''}`
+                ? `Single-branch PIC workspace for ${branches[0]?.name ?? 'branch'} (${submodules[0]?.name ?? 'module'}): ${
+                    isAssignedOnly
+                      ? 'Assigned leads only · status & detail updates'
+                      : capabilities.leadsAssign
+                        ? 'Branch module queue · assign & update leads'
+                        : 'Branch module queue · view & update leads'
+                  }.${liveUser?.reportingToName ? ` Reports to ${liveUser.reportingToName}.` : ''}`
                 : liveRole?.systemRole === 'Team Lead'
                   ? `Team Lead workspace across ${branches.map((b) => b.name.replace('Nandi Toyota ', '')).join(', ')}. Scoped to ${reportingDescendants.length} reporting Service Advisor(s) across Dashboard & Leads.`
                   : liveRole?.systemRole === 'Finance'

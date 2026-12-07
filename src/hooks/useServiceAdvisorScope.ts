@@ -40,7 +40,8 @@ export function useServiceAdvisorScope() {
     const myLeads = branchLeads.filter((l) => l.createdBy === actorName);
 
     const activePlan = store.incentivePlans.find((p) => p.status === 'active');
-    const saRates = activePlan?.rates.filter((r) => r.roleName === 'SA') ?? [];
+    const saRates =
+      activePlan?.rates.filter((r) => r.roleName === 'Service Advisor' || r.roleName === 'SA') ?? [];
     const branchSwitches = store.incentiveSwitches.filter((sw) => sw.branchId === branchId);
 
     const myPayout = store.payoutPeople.find(

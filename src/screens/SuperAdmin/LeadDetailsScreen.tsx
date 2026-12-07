@@ -11,6 +11,7 @@ import {
   assignLeadPic,
   updateLeadDetails,
   updateLeadStatus,
+  updateLeadSubmoduleDetails,
   type LeadStatusKey,
 } from '@/data/superAdminStore';
 import { useAdminScope } from '@/hooks/useAdminScope';
@@ -43,11 +44,14 @@ const EDIT_STATUSES: LeadStatusKey[] = [
 export function LeadDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
-  const { store, capabilities, liveUser } = useAdminScope();
+  const { store, capabilities, liveUser, leads: scopedLeads } = useAdminScope();
 
-  const lead = store.leads.find((l) => l.id === Number(params.id)) ?? store.leads[0];
+  const lead = params.id
+    ? scopedLeads.find((l) => l.id === Number(params.id))
+    : scopedLeads[0];
 
   const picCandidates = useMemo(() => {
+    if (!lead) return [];
     return store.users.filter(
       (u) =>
         u.isActive &&
@@ -55,26 +59,27 @@ export function LeadDetailsScreen() {
         u.branchIds.includes(lead.branchId) &&
         u.submodules.includes(lead.submodule),
     );
-  }, [store.users, lead.branchId, lead.submodule]);
+  }, [store.users, lead]);
 
   const [statusSheet, setStatusSheet] = useState(false);
   const [historySheet, setHistorySheet] = useState(false);
   const [assignSheet, setAssignSheet] = useState(false);
-  const [editSheet, setEditSheet] = useState<'car' | 'customer' | 'notes' | null>(null);
+  const [editSheet, setEditSheet] = useState<'car' | 'customer' | 'notes' | 'submodule' | null>(null);
 
-  const [draftStatus, setDraftStatus] = useState<LeadStatusKey>(lead.status);
-  const [draftRevenue, setDraftRevenue] = useState(String(lead.revenueGenerated ?? lead.potentialRevenue));
-  const [draftFollowUp, setDraftFollowUp] = useState(lead.followUpDate ?? '');
-  const [draftReason, setDraftReason] = useState(lead.updateReason ?? '');
-  const [draftNotes, setDraftNotes] = useState(lead.notes);
+  const [draftStatus, setDraftStatus] = useState<LeadStatusKey>(lead?.status ?? 'Qualified');
+  const [draftRevenue, setDraftRevenue] = useState(String(lead?.revenueGenerated ?? lead?.potentialRevenue ?? 0));
+  const [draftFollowUp, setDraftFollowUp] = useState(lead?.followUpDate ?? '');
+  const [draftReason, setDraftReason] = useState(lead?.updateReason ?? '');
+  const [draftNotes, setDraftNotes] = useState(lead?.notes ?? '');
 
-  const [draftReg, setDraftReg] = useState(lead.registrationNumber);
-  const [draftModel, setDraftModel] = useState(lead.model);
-  const [draftCustName, setDraftCustName] = useState(lead.customerName);
-  const [draftCustPhone, setDraftCustPhone] = useState(lead.customerPhone);
-  const [draftCustEmail, setDraftCustEmail] = useState(lead.customerEmail);
+  const [draftReg, setDraftReg] = useState(lead?.registrationNumber ?? '');
+  const [draftModel, setDraftModel] = useState(lead?.model ?? '');
+  const [draftCustName, setDraftCustName] = useState(lead?.customerName ?? '');
+  const [draftCustPhone, setDraftCustPhone] = useState(lead?.customerPhone ?? '');
+  const [draftCustEmail, setDraftCustEmail] = useState(lead?.customerEmail ?? '');
+  const [draftSubDetails, setDraftSubDetails] = useState<Record<string, string>>(lead?.submoduleDetails ?? {});
 
-  const isLocked = lead.status === 'Converted' && lead.revenueGenerated !== null;
+  const isLocked = lead ? lead.status === 'Converted' && lead.revenueGenerated !== null : true;
 
   if (!capabilities.leadsRead) {
     return (
@@ -84,6 +89,21 @@ export function LeadDetailsScreen() {
           <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
             <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
               Lead Details is not enabled for this role.
+            </Text>
+          </CardSurface>
+        </View>
+      </View>
+    );
+  }
+
+  if (!lead) {
+    return (
+      <View style={styles.container}>
+        <ScreenHeader title="Lead Restricted" subtitle="Outside module or branch scope" onBack={() => router.back()} />
+        <View style={{ padding: FESpacing.lg }}>
+          <CardSurface style={{ borderColor: FEColors.warningBorder, backgroundColor: FEColors.warningBg }}>
+            <Text style={{ fontSize: 13, fontWeight: '700', color: FEColors.warningText }}>
+              This lead is not accessible within your assigned branch/module scope.
             </Text>
           </CardSurface>
         </View>
@@ -115,13 +135,14 @@ export function LeadDetailsScreen() {
     setStatusSheet(false);
   };
 
-  const openEditSheet = (kind: 'car' | 'customer' | 'notes') => {
+  const openEditSheet = (kind: 'car' | 'customer' | 'notes' | 'submodule') => {
     setDraftReg(lead.registrationNumber);
     setDraftModel(lead.model);
     setDraftCustName(lead.customerName);
     setDraftCustPhone(lead.customerPhone);
     setDraftCustEmail(lead.customerEmail);
     setDraftNotes(lead.notes);
+    setDraftSubDetails({ ...lead.submoduleDetails });
     setEditSheet(kind);
   };
 
@@ -139,6 +160,8 @@ export function LeadDetailsScreen() {
       });
     } else if (editSheet === 'notes') {
       updateLeadDetails(lead.id, { notes: draftNotes });
+    } else if (editSheet === 'submodule') {
+      updateLeadSubmoduleDetails(lead.id, draftSubDetails, liveUser?.name ?? 'Admin');
     }
     setEditSheet(null);
   };
@@ -270,15 +293,60 @@ export function LeadDetailsScreen() {
 
         {/* Dynamic Submodule Specific Card */}
         <CardSurface>
-          <Text style={styles.cardHeading}>{lead.submodule} Details</Text>
-          <View style={styles.detailGrid}>
-            {Object.entries(lead.submoduleDetails).map(([k, v]) => (
-              <View key={k} style={styles.kvRow}>
-                <Text style={styles.kLabel}>{k}</Text>
-                <Text style={styles.vLabel}>{v}</Text>
-              </View>
-            ))}
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardHeading}>
+              {lead.submodule === 'Dent' ? 'Damage Details (4-Angle Inspection)' : `${lead.submodule} Details`}
+            </Text>
+            {capabilities.leadsUpdate ? (
+              <ActionButton
+                label={lead.submodule === 'Dent' ? 'Edit Damage' : `Edit ${lead.submodule}`}
+                variant="outline"
+                onPress={() => openEditSheet('submodule')}
+                style={styles.miniBtn}
+              />
+            ) : null}
           </View>
+          {lead.submodule === 'Dent' ? (
+            <View style={{ gap: 8, marginTop: 10 }}>
+              <View style={styles.dentGrid}>
+                {(['Front View', 'Right View', 'Left View', 'Rear View'] as const).map((viewKey) => {
+                  const val = lead.submoduleDetails[viewKey] ?? 'No Damage';
+                  const hasDmg = val.toLowerCase().includes('damaged');
+                  return (
+                    <View
+                      key={viewKey}
+                      style={[styles.dentCard, hasDmg ? styles.dentCardDamaged : styles.dentCardClean]}
+                    >
+                      <Text style={styles.dentViewLabel}>{viewKey}</Text>
+                      <StatusPill label={hasDmg ? 'Damaged' : 'No Damage'} tone={hasDmg ? 'danger' : 'success'} />
+                      {hasDmg ? (
+                        <Text style={styles.dentPanelText} numberOfLines={2}>
+                          {val.replace(/^Damaged\s*·\s*/i, '')}
+                        </Text>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </View>
+              {Object.entries(lead.submoduleDetails)
+                .filter(([k]) => !['Front View', 'Right View', 'Left View', 'Rear View'].includes(k))
+                .map(([k, v]) => (
+                  <View key={k} style={styles.kvRow}>
+                    <Text style={styles.kLabel}>{k}</Text>
+                    <Text style={styles.vLabel}>{v}</Text>
+                  </View>
+                ))}
+            </View>
+          ) : (
+            <View style={styles.detailGrid}>
+              {Object.entries(lead.submoduleDetails).map(([k, v]) => (
+                <View key={k} style={styles.kvRow}>
+                  <Text style={styles.kLabel}>{k}</Text>
+                  <Text style={styles.vLabel}>{v}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </CardSurface>
       </ScrollView>
 
@@ -361,7 +429,7 @@ export function LeadDetailsScreen() {
         </View>
       </BottomSheetModal>
 
-      {/* Edit Car / Customer / Notes */}
+      {/* Edit Car / Customer / Notes / Submodule */}
       <BottomSheetModal
         visible={editSheet !== null}
         title={
@@ -369,7 +437,9 @@ export function LeadDetailsScreen() {
             ? 'Edit / Replace Car Details'
             : editSheet === 'customer'
               ? 'Edit Customer Details'
-              : 'Edit Lead Notes'
+              : editSheet === 'submodule'
+                ? `Edit ${lead.submodule} Details`
+                : 'Edit Lead Notes'
         }
         onClose={() => setEditSheet(null)}
       >
@@ -399,6 +469,114 @@ export function LeadDetailsScreen() {
               onChangeText={setDraftNotes}
               multiline
               style={[styles.input, { minHeight: 90 }]}
+            />
+          </>
+        )}
+        {editSheet === 'submodule' && lead.submodule === 'Insurance' && (
+          <>
+            <Text style={styles.label}>Insurance Provider</Text>
+            <TextInput
+              value={draftSubDetails.Provider ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, Provider: t }))}
+              style={styles.input}
+            />
+            <Text style={styles.label}>Insurance Policy Number</Text>
+            <TextInput
+              value={draftSubDetails['Policy Number'] ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, 'Policy Number': t }))}
+              style={styles.input}
+            />
+            <Text style={styles.label}>First Party Expiry Date (YYYY-MM-DD)</Text>
+            <TextInput
+              value={draftSubDetails['First Party Expiry'] ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, 'First Party Expiry': t }))}
+              style={styles.input}
+            />
+            <Text style={styles.label}>Third Party Expiry Date (YYYY-MM-DD)</Text>
+            <TextInput
+              value={draftSubDetails['Third Party Expiry'] ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, 'Third Party Expiry': t }))}
+              style={styles.input}
+            />
+            <Text style={styles.label}>Insurance Protect</Text>
+            <View style={styles.wrapRow}>
+              {(['Toyota Protect', 'Non Toyota Protect'] as const).map((opt) => (
+                <FilterChip
+                  key={opt}
+                  label={opt}
+                  active={draftSubDetails['Insurance Protect'] === opt}
+                  onPress={() => setDraftSubDetails((p) => ({ ...p, 'Insurance Protect': opt }))}
+                />
+              ))}
+            </View>
+          </>
+        )}
+        {editSheet === 'submodule' && lead.submodule === 'Dent' && (
+          <>
+            <Text style={styles.label}>Max Severity</Text>
+            <View style={styles.wrapRow}>
+              {(['Major', 'Medium', 'Minor'] as const).map((sev) => (
+                <FilterChip
+                  key={sev}
+                  label={sev}
+                  active={draftSubDetails['Max Severity'] === sev}
+                  onPress={() => setDraftSubDetails((p) => ({ ...p, 'Max Severity': sev }))}
+                />
+              ))}
+            </View>
+            <Text style={styles.label}>Damage Panels</Text>
+            <TextInput
+              value={draftSubDetails['Damage Panels'] ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, 'Damage Panels': t }))}
+              style={styles.input}
+            />
+            <Text style={styles.label}>Citation / Damage Note</Text>
+            <TextInput
+              value={draftSubDetails.Citation ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, Citation: t }))}
+              style={styles.input}
+            />
+            <Text style={styles.label}>Estimate Amount</Text>
+            <TextInput
+              value={draftSubDetails['Estimate Amount'] ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, 'Estimate Amount': t }))}
+              style={styles.input}
+            />
+          </>
+        )}
+        {editSheet === 'submodule' && (lead.submodule === 'Emission' || lead.submodule === 'FC') && (
+          <>
+            <Text style={styles.label}>{lead.submodule === 'FC' ? 'Fitness Certificate' : 'PUC'} Expiry Date (YYYY-MM-DD)</Text>
+            <TextInput
+              value={draftSubDetails['Expiry Date'] ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, 'Expiry Date': t }))}
+              style={styles.input}
+            />
+          </>
+        )}
+        {editSheet === 'submodule' && lead.submodule === 'Battery' && (
+          <>
+            <Text style={styles.label}>Registration Date (Read-only)</Text>
+            <TextInput
+              value={draftSubDetails['Registration Date'] ?? lead.registeredDate}
+              editable={false}
+              style={[styles.input, { backgroundColor: FEColors.muted, color: FEColors.textMuted }]}
+            />
+            <Text style={styles.label}>Battery Expiry Date (YYYY-MM-DD)</Text>
+            <TextInput
+              value={draftSubDetails['Expiry Date'] ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, 'Expiry Date': t }))}
+              style={styles.input}
+            />
+          </>
+        )}
+        {editSheet === 'submodule' && lead.submodule === 'Extended Warranty' && (
+          <>
+            <Text style={styles.label}>OE Warranty Expiry Date (YYYY-MM-DD)</Text>
+            <TextInput
+              value={draftSubDetails['OE Warranty Expiry'] ?? ''}
+              onChangeText={(t) => setDraftSubDetails((p) => ({ ...p, 'OE Warranty Expiry': t }))}
+              style={styles.input}
             />
           </>
         )}
@@ -503,4 +681,16 @@ const styles = StyleSheet.create({
   },
   historySummary: { fontSize: 13, fontWeight: '600', color: FEColors.textPrimary },
   historyMeta: { fontSize: 11, color: FEColors.textMuted, marginTop: 2 },
+  dentGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  dentCard: {
+    width: '48%',
+    borderWidth: 1,
+    borderRadius: FERadius.md,
+    padding: 8,
+    gap: 4,
+  },
+  dentCardDamaged: { borderColor: FEColors.dangerBorder, backgroundColor: FEColors.dangerBg },
+  dentCardClean: { borderColor: FEColors.border, backgroundColor: FEColors.background },
+  dentViewLabel: { fontSize: 12, fontWeight: '700', color: FEColors.textPrimary },
+  dentPanelText: { fontSize: 11, color: FEColors.textSecondary, marginTop: 2 },
 });
