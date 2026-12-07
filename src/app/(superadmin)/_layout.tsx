@@ -6,7 +6,8 @@ import React from 'react';
 import { Platform } from 'react-native';
 
 export default function SuperAdminTabsLayout() {
-  const { capabilities } = useAdminScope();
+  const { capabilities, liveRole, isSuperAdmin } = useAdminScope();
+  const isFinance = liveRole?.systemRole === 'Finance';
   return (
     <Tabs
       screenOptions={{
@@ -14,7 +15,7 @@ export default function SuperAdminTabsLayout() {
         tabBarActiveTintColor: FEColors.primary,
         tabBarInactiveTintColor: FEColors.textMuted,
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: '600',
         },
         tabBarStyle: {
@@ -58,11 +59,39 @@ export default function SuperAdminTabsLayout() {
       <Tabs.Screen
         name="payouts"
         options={{
-          title: 'Payouts',
+          title: isFinance || isSuperAdmin ? 'SA/BSA List' : 'Payouts',
           href: capabilities.screens.incentivePayouts ? undefined : null,
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons
               name={focused ? 'wallet' : 'wallet-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="config"
+        options={{
+          title: 'Inc. Config',
+          href: (isFinance || isSuperAdmin) && capabilities.screens.incentiveConfig ? undefined : null,
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'options' : 'options-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="reports"
+        options={{
+          title: 'Reports',
+          href: isFinance && capabilities.screens.incentiveReports ? undefined : null,
+          tabBarIcon: ({ color, size, focused }) => (
+            <Ionicons
+              name={focused ? 'bar-chart' : 'bar-chart-outline'}
               size={size}
               color={color}
             />

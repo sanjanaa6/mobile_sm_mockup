@@ -144,6 +144,7 @@ export type PayoutStatusKey =
   | 'to_be_paid'
   | 'requested'
   | 'approved'
+  | 'on_hold'
   | 'payment_waiting'
   | 'paid'
   | 'rejected';
@@ -1822,6 +1823,90 @@ export function useSuperAdminStore() {
 
 // ── Lead Mutations ─────────────────────────────────────────────────────────────
 
+const isQualifiedLeadStatus = (status: LeadStatusKey): boolean =>
+  status === 'Qualified' || status === 'Follow Up' || status === 'Confirmed' || status === 'Converted';
+
+function adjustLeadCreatorIncentive(
+  payoutPeople: PayoutPersonRecord[],
+  lead: LeadRecord,
+  delta: 1 | -1,
+  plans: IncentivePlanRecord[],
+  switches: IncentiveSwitchRecord[],
+  users: OrgUserRecord[],
+): { payoutPeople: PayoutPersonRecord[]; skippedDueToStatus: boolean } {
+  const creator = users.find((u) => u.name === lead.createdBy);
+  const existing = payoutPeople.find((p) => (creator && p.userId === creator.userId) || p.name === lead.createdBy);
+  if (delta === -1) {
+    if (!existing || existing.status !== 'to_be_paid') {
+      return { payoutPeople, skippedDueToStatus: Boolean(existing) };
+    }
+  }
+
+  const branchSwitch = switches.find(
+    (s) => s.branchName === lead.branchName && s.submodule === lead.submodule,
+  );
+  if (delta === 1 && branchSwitch && !branchSwitch.enabled) {
+    return { payoutPeople, skippedDueToStatus: false };
+  }
+
+  const roleType: 'SA' | 'BSA' = lead.createdByRole === 'BSA' ? 'BSA' : 'SA';
+  const activePlan = plans.find((p) => p.status === 'active');
+  const unitRate =
+    activePlan?.rates.find(
+      (r) =>
+        (r.roleName === roleType || (roleType === 'SA' && r.roleName === 'Service Advisor')) &&
+        r.submodule === lead.submodule,
+    )?.amount ?? 250;
+
+  if (!existing) {
+    if (delta === -1) return { payoutPeople, skippedDueToStatus: false };
+    const created: PayoutPersonRecord = {
+      userId: creator?.userId ?? seq++,
+      empId: creator?.empId ?? `NT-${roleType}-${seq}`,
+      name: lead.createdBy,
+      roleType,
+      branchName: lead.branchName,
+      qualifiedCount: 1,
+      amount: unitRate,
+      status: 'to_be_paid',
+      utrNumber: null,
+      note: `Qualified ${lead.submodule} lead`,
+      updatedAt: 'Just now',
+      breakdown: [{ submodule: lead.submodule, count: 1, amount: unitRate }],
+    };
+    return { payoutPeople: [created, ...payoutPeople], skippedDueToStatus: false };
+  }
+
+  const updated = payoutPeople.map((p) => {
+    if (p.userId !== existing.userId) return p;
+    const prevMod = p.breakdown.find((b) => b.submodule === lead.submodule);
+    const nextCount = Math.max(0, (prevMod?.count ?? 0) + delta);
+    const modUnit = prevMod && prevMod.count > 0 ? Math.round(prevMod.amount / prevMod.count) : unitRate;
+    const nextModAmount = nextCount * modUnit;
+    const nextBreakdown = prevMod
+      ? p.breakdown
+          .map((b) => (b.submodule === lead.submodule ? { ...b, count: nextCount, amount: nextModAmount } : b))
+          .filter((b) => b.count > 0)
+      : delta > 0
+        ? [...p.breakdown, { submodule: lead.submodule, count: 1, amount: unitRate }]
+        : p.breakdown;
+    const totalCount = Math.max(0, p.qualifiedCount + delta);
+    const totalAmount = nextBreakdown.reduce((s, b) => s + b.amount, 0);
+    return {
+      ...p,
+      qualifiedCount: totalCount,
+      breakdown: nextBreakdown,
+      amount: totalAmount,
+      note:
+        delta > 0
+          ? `Added ${lead.submodule} incentive (qualified)`
+          : `Reduced ${lead.submodule} incentive (lead moved unqualified while To be Paid)`,
+      updatedAt: 'Just now',
+    };
+  });
+  return { payoutPeople: updated, skippedDueToStatus: false };
+}
+
 export function updateLeadStatus(
   leadId: number,
   input: {
@@ -1832,18 +1917,52 @@ export function updateLeadStatus(
     notes: string;
   },
 ) {
+  const targetLead = state.leads.find((l) => l.id === leadId);
+  if (!targetLead) return;
+  if (targetLead.status === 'Converted' && targetLead.revenueGenerated !== null) return;
+
+  const wasQualified = isQualifiedLeadStatus(targetLead.status);
+  const nowQualified = isQualifiedLeadStatus(input.status);
+  let nextPayoutPeople = state.payoutPeople;
+  let incentiveNote = '';
+
+  if (!wasQualified && nowQualified) {
+    const res = adjustLeadCreatorIncentive(
+      nextPayoutPeople,
+      targetLead,
+      1,
+      state.incentivePlans,
+      state.incentiveSwitches,
+      state.users,
+    );
+    nextPayoutPeople = res.payoutPeople;
+    incentiveNote = ` · +${targetLead.submodule} incentive accrued`;
+  } else if (wasQualified && !nowQualified) {
+    const res = adjustLeadCreatorIncentive(
+      nextPayoutPeople,
+      targetLead,
+      -1,
+      state.incentivePlans,
+      state.incentiveSwitches,
+      state.users,
+    );
+    nextPayoutPeople = res.payoutPeople;
+    incentiveNote = res.skippedDueToStatus
+      ? ' · incentive unchanged (payout already submitted/processed)'
+      : ` · -${targetLead.submodule} incentive reduced (To be Paid)`;
+  }
+
   state = {
     ...state,
     leads: state.leads.map((l) => {
       if (l.id !== leadId) return l;
-      if (l.status === 'Converted' && l.revenueGenerated !== null) return l;
       const entry: LeadHistoryEntry = {
         id: `hist-${seq++}`,
         at: 'Just now',
         actor: 'Sanjana',
         summary: `Updated status to ${input.status}${
           input.revenueGenerated ? ` (₹${input.revenueGenerated.toLocaleString('en-IN')})` : ''
-        }`,
+        }${incentiveNote}`,
       };
       return {
         ...l,
@@ -1855,6 +1974,7 @@ export function updateLeadStatus(
         history: [entry, ...l.history],
       };
     }),
+    payoutPeople: nextPayoutPeople,
   };
   notify();
 }
@@ -2242,7 +2362,7 @@ export function createIncentivePlan(input: {
   rates: { roleName: string; submodule: SubmoduleName; amount: number }[];
 }) {
   const ver = `v${state.incentivePlans.length + 2}`;
-  const isImmediate = input.effectiveFrom <= '2026-12-03';
+  const isImmediate = input.effectiveFrom <= '2026-12-07';
   const nextPlan: IncentivePlanRecord = {
     id: `plan-${seq++}`,
     version: `${ver} (${isImmediate ? 'Active' : 'Scheduled'})`,
@@ -2255,11 +2375,16 @@ export function createIncentivePlan(input: {
   let recalculatedCount = 0;
   const nextPayoutPeople = isImmediate
     ? state.payoutPeople.map((person) => {
-        if (person.status !== 'to_be_paid' && person.status !== 'rejected') return person;
+        if (person.status !== 'to_be_paid' && person.status !== 'rejected' && person.status !== 'on_hold') {
+          return person;
+        }
         recalculatedCount += 1;
         const nextBreakdown = person.breakdown.map((b) => {
           const matchedRate = input.rates.find(
-            (r) => r.roleName === person.roleType && r.submodule === b.submodule,
+            (r) =>
+              (r.roleName === person.roleType ||
+                (person.roleType === 'SA' && r.roleName === 'Service Advisor')) &&
+              r.submodule === b.submodule,
           );
           const unitRate = matchedRate ? matchedRate.amount : Math.round(b.amount / Math.max(1, b.count));
           return { ...b, amount: unitRate * b.count };
@@ -2393,20 +2518,29 @@ export function submitPayoutRequests(userIds: number[]) {
 
 export function decidePayoutRequests(
   userIds: number[],
-  decision: 'approved' | 'rejected',
+  decision: 'approved' | 'on_hold' | 'rejected',
   note: string,
 ) {
   const target = new Set(userIds);
-  const cleanNote = note.trim() || (decision === 'approved' ? 'Approved by SuperAdmin' : 'Returned for review');
+  const defaultNote =
+    decision === 'approved'
+      ? 'Approved by SuperAdmin'
+      : decision === 'on_hold'
+        ? 'Placed On Hold for verification'
+        : 'Returned for review';
+  const cleanNote = note.trim() || defaultNote;
   state = {
     ...state,
     payoutPeople: state.payoutPeople.map((p) =>
-      target.has(p.userId) && p.status === 'requested'
+      target.has(p.userId) &&
+      (p.status === 'requested' ||
+        (p.status === 'on_hold' && (decision === 'approved' || decision === 'rejected')))
         ? { ...p, status: decision, note: cleanNote, updatedAt: 'Just now' }
         : p,
     ),
   };
-  pushAudit('payout', `${decision === 'approved' ? 'Approved' : 'Rejected'} ${target.size} payout request(s): ${cleanNote}`);
+  const verb = decision === 'approved' ? 'Approved' : decision === 'on_hold' ? 'Put On Hold' : 'Rejected';
+  pushAudit('payout', `${verb} ${target.size} payout request(s): ${cleanNote}`);
   notify();
 }
 
@@ -2416,11 +2550,34 @@ export function downloadPayoutSheet(userIds: number[]) {
     ...state,
     payoutPeople: state.payoutPeople.map((p) =>
       target.has(p.userId) && p.status === 'approved'
-        ? { ...p, status: 'payment_waiting', note: 'Sent in payout sheet', updatedAt: 'Just now' }
+        ? { ...p, note: 'Excel exported for external payment team', updatedAt: 'Just now' }
         : p,
     ),
   };
-  pushAudit('file', `Downloaded payment sheet for ${target.size} approved incentive(s)`);
+  pushAudit('file', `Downloaded Excel payment sheet for ${target.size} approved user(s)`);
+  notify();
+}
+
+export function uploadPayoutUtrExcel(
+  rows: { userId: number; utrNumber: string }[],
+) {
+  const rowMap = new Map(rows.map((r) => [r.userId, r.utrNumber.trim()]));
+  state = {
+    ...state,
+    payoutPeople: state.payoutPeople.map((p) => {
+      if (!rowMap.has(p.userId)) return p;
+      if (p.status !== 'approved' && p.status !== 'payment_waiting') return p;
+      const utr = rowMap.get(p.userId) || `UTR${Date.now().toString().slice(-6)}`;
+      return {
+        ...p,
+        status: 'paid',
+        utrNumber: utr,
+        note: `UTR Excel uploaded · Paid (${utr})`,
+        updatedAt: 'Just now',
+      };
+    }),
+  };
+  pushAudit('payout', `Uploaded external UTR Excel sheet (${rows.length} user(s) marked Paid)`);
   notify();
 }
 
@@ -2693,23 +2850,53 @@ export function submitServiceAdvisorVisit(input: {
   });
 
   const confirmedCount = newLeads.filter((l) => l.status === 'Confirmed').length;
-  const addedIncentive = targets.reduce((sum, t) => {
-    const rate = activePlan?.rates.find((r) => r.roleName === 'SA' && r.submodule === t.submodule)?.amount ?? 250;
-    return sum + rate;
-  }, 0);
+  const addedIncentiveBySub = new Map<SubmoduleName, number>();
+  targets.forEach((t) => {
+    const branchSw = state.incentiveSwitches.find(
+      (s) => s.branchId === branchId && s.submodule === t.submodule,
+    );
+    if (branchSw && !branchSw.enabled) return;
+    const rate =
+      activePlan?.rates.find(
+        (r) =>
+          (r.roleName === 'Service Advisor' || r.roleName === 'SA') &&
+          r.submodule === t.submodule,
+      )?.amount ?? 250;
+    addedIncentiveBySub.set(t.submodule, (addedIncentiveBySub.get(t.submodule) ?? 0) + rate);
+  });
+  const addedIncentive = Array.from(addedIncentiveBySub.values()).reduce((s, v) => s + v, 0);
 
   const existingPerson = state.payoutPeople.find((p) => p.userId === input.actorUserId || p.name === input.actorName);
   const nextPayoutPeople = existingPerson
-    ? state.payoutPeople.map((p) =>
-        p.userId === existingPerson.userId
-          ? {
-              ...p,
-              qualifiedCount: p.qualifiedCount + targets.length,
-              amount: p.amount + addedIncentive,
-              updatedAt: 'Just now',
-            }
-          : p,
-      )
+    ? state.payoutPeople.map((p) => {
+        if (p.userId !== existingPerson.userId) return p;
+        const nextBreakdown = [...p.breakdown];
+        targets.forEach((t) => {
+          const modAmt =
+            activePlan?.rates.find(
+              (r) =>
+                (r.roleName === 'Service Advisor' || r.roleName === 'SA') &&
+                r.submodule === t.submodule,
+            )?.amount ?? 250;
+          const idx = nextBreakdown.findIndex((b) => b.submodule === t.submodule);
+          if (idx >= 0) {
+            nextBreakdown[idx] = {
+              ...nextBreakdown[idx],
+              count: nextBreakdown[idx].count + 1,
+              amount: nextBreakdown[idx].amount + modAmt,
+            };
+          } else {
+            nextBreakdown.push({ submodule: t.submodule, count: 1, amount: modAmt });
+          }
+        });
+        return {
+          ...p,
+          qualifiedCount: p.qualifiedCount + targets.length,
+          breakdown: nextBreakdown,
+          amount: nextBreakdown.reduce((s, b) => s + b.amount, 0),
+          updatedAt: 'Just now',
+        };
+      })
     : [
         {
           userId: input.actorUserId,
@@ -2721,12 +2908,17 @@ export function submitServiceAdvisorVisit(input: {
           amount: addedIncentive,
           status: 'to_be_paid' as const,
           utrNumber: null,
-          note: 'Earned from SA Check-in',
+          note: 'Earned from SA Check-in (To be Paid)',
           updatedAt: 'Just now',
           breakdown: targets.map((t) => ({
             submodule: t.submodule,
             count: 1,
-            amount: activePlan?.rates.find((r) => r.roleName === 'SA' && r.submodule === t.submodule)?.amount ?? 250,
+            amount:
+              activePlan?.rates.find(
+                (r) =>
+                  (r.roleName === 'Service Advisor' || r.roleName === 'SA') &&
+                  r.submodule === t.submodule,
+              )?.amount ?? 250,
           })),
         },
         ...state.payoutPeople,

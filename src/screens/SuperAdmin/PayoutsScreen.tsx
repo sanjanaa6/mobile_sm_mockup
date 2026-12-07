@@ -9,11 +9,13 @@ import {
   type PillTone,
 } from '@/components/ui/MobilePrimitives';
 import {
+  ALL_SUBMODULES,
   confirmPayoutSettlement,
   decidePayoutRequests,
   dismissPreparedRun,
   downloadPayoutSheet,
   submitPayoutRequests,
+  uploadPayoutUtrExcel,
   type PayoutPersonRecord,
   type PayoutStatusKey,
 } from '@/data/superAdminStore';
@@ -31,12 +33,27 @@ const STATUS_META: Record<
   PayoutStatusKey,
   { label: string; tone: PillTone; bg: string; border: string; ink: string }
 > = {
-  to_be_paid: { label: 'Ready to request', tone: 'neutral', bg: '#F8FAFC', border: '#CBD5E1', ink: '#334155' },
-  requested: { label: 'Awaiting approval', tone: 'amber', bg: '#FFFBEB', border: '#FDE68A', ink: '#B45309' },
-  approved: { label: 'Approved for payment', tone: 'blue', bg: '#EFF6FF', border: '#BFDBFE', ink: '#1D4ED8' },
+  to_be_paid: { label: 'To be Paid', tone: 'neutral', bg: '#F8FAFC', border: '#CBD5E1', ink: '#334155' },
+  requested: { label: 'Requested', tone: 'amber', bg: '#FFFBEB', border: '#FDE68A', ink: '#B45309' },
+  approved: { label: 'Approved', tone: 'blue', bg: '#EFF6FF', border: '#BFDBFE', ink: '#1D4ED8' },
+  on_hold: { label: 'On Hold', tone: 'orange', bg: '#FFF7ED', border: '#FED7AA', ink: '#C2410C' },
   payment_waiting: { label: 'Sent for payment', tone: 'indigo', bg: '#EEF2FF', border: '#C7D2FE', ink: '#4338CA' },
   paid: { label: 'Paid', tone: 'emerald', bg: '#ECFDF5', border: '#A7F3D0', ink: '#047857' },
   rejected: { label: 'Rejected', tone: 'red', bg: '#FEF2F2', border: '#FECACA', ink: '#B91C1C' },
+};
+
+const isSelectableForSubmit = (status: PayoutStatusKey) =>
+  status === 'to_be_paid' || status === 'rejected';
+
+const isSelectableForSuperAdminDecision = (status: PayoutStatusKey) =>
+  status === 'requested' || status === 'on_hold';
+
+const getStatusMeta = (status: PayoutStatusKey, isSuperAdmin: boolean) => {
+  const base = STATUS_META[status];
+  if (!isSuperAdmin) return base;
+  if (status === 'to_be_paid') return { ...base, label: 'Yet to Pay' };
+  if (status === 'requested') return { ...base, label: 'Waiting for approval' };
+  return base;
 };
 
 export function PayoutsScreen() {
@@ -60,16 +77,44 @@ export function PayoutsScreen() {
   const [utrInput, setUtrInput] = useState('UTR2612038841');
   const [confirmStageFilter, setConfirmStageFilter] = useState<'all' | 'approved' | 'payment_waiting'>('all');
 
+  // SA/BSA list UI state: status KPI filter, collapsible module rows, Upload Excel UTR modal
+  const [listStatusFilter, setListStatusFilter] = useState<'all' | PayoutStatusKey>('all');
+  const [expandedUserIds, setExpandedUserIds] = useState<number[]>([]);
+  const [uploadExcelOpen, setUploadExcelOpen] = useState(false);
+  const [excelUtrDrafts, setExcelUtrDrafts] = useState<Record<number, string>>({});
+
   // Overview toggle
   const [overviewMode, setOverviewMode] = useState<'people' | 'requests'>('people');
 
   const prepareList = useMemo(
-    () => scopedPayoutPeople.filter((p) => p.status === 'to_be_paid' || p.status === 'rejected'),
+    () => scopedPayoutPeople.filter((p) => isSelectableForSubmit(p.status)),
+    [scopedPayoutPeople],
+  );
+  const filteredSaBsaList = useMemo(
+    () =>
+      listStatusFilter === 'all'
+        ? scopedPayoutPeople
+        : scopedPayoutPeople.filter((p) => p.status === listStatusFilter),
+    [scopedPayoutPeople, listStatusFilter],
+  );
+  const approvedList = useMemo(
+    () => scopedPayoutPeople.filter((p) => p.status === 'approved'),
+    [scopedPayoutPeople],
+  );
+  const settleableList = useMemo(
+    () => scopedPayoutPeople.filter((p) => p.status === 'approved' || p.status === 'payment_waiting'),
     [scopedPayoutPeople],
   );
   const reviewList = useMemo(
-    () => scopedPayoutPeople.filter((p) => p.status === 'requested'),
+    () => scopedPayoutPeople.filter((p) => isSelectableForSuperAdminDecision(p.status)),
     [scopedPayoutPeople],
+  );
+  const superAdminSelectedRequestedCount = useMemo(
+    () =>
+      scopedPayoutPeople.filter(
+        (p) => selectedReviewIds.includes(p.userId) && p.status === 'requested',
+      ).length,
+    [scopedPayoutPeople, selectedReviewIds],
   );
   const confirmList = useMemo(
     () =>
@@ -86,16 +131,16 @@ export function PayoutsScreen() {
       'to_be_paid',
       'requested',
       'approved',
-      'payment_waiting',
-      'paid',
+      'on_hold',
       'rejected',
+      'paid',
     ];
     return keys.map((key) => {
       const items = scopedPayoutPeople.filter((p) => p.status === key);
       const total = items.reduce((sum, p) => sum + p.amount, 0);
-      return { key, meta: STATUS_META[key], count: items.length, total, items };
+      return { key, meta: getStatusMeta(key, isSuperAdmin), count: items.length, total, items };
     });
-  }, [scopedPayoutPeople]);
+  }, [scopedPayoutPeople, isSuperAdmin]);
 
   const toggleId = (list: number[], setList: React.Dispatch<React.SetStateAction<number[]>>, id: number) => {
     setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -111,7 +156,7 @@ export function PayoutsScreen() {
     const count = selectedPrepareIds.length;
     submitPayoutRequests(selectedPrepareIds);
     setSelectedPrepareIds([]);
-    setFeedbackBanner(`Submitted ${count} incentive payout request(s) to Review queue.`);
+    setFeedbackBanner(`Submitted ${count} user(s) for SuperAdmin approval -> Status changed to Requested.`);
   };
 
   const handleApproveReview = (ids: number[]) => {
@@ -119,7 +164,18 @@ export function PayoutsScreen() {
     decidePayoutRequests(ids, 'approved', decisionNote);
     setSelectedReviewIds((prev) => prev.filter((x) => !ids.includes(x)));
     setDecisionNote('');
-    setFeedbackBanner(`Approved ${ids.length} payout request(s) -> moved to Confirm payments.`);
+    setFeedbackBanner(`Approved ${ids.length} payout request(s) -> Download Excel is now enabled.`);
+  };
+
+  const handleHoldReview = (ids: number[]) => {
+    const holdTargets = scopedPayoutPeople
+      .filter((p) => ids.includes(p.userId) && p.status === 'requested')
+      .map((p) => p.userId);
+    if (holdTargets.length === 0) return;
+    decidePayoutRequests(holdTargets, 'on_hold', decisionNote || 'Placed On Hold for verification');
+    setSelectedReviewIds((prev) => prev.filter((x) => !holdTargets.includes(x)));
+    setDecisionNote('');
+    setFeedbackBanner(`Placed ${holdTargets.length} waiting request(s) On Hold (can Approve or Reject later).`);
   };
 
   const handleConfirmReject = () => {
@@ -128,24 +184,53 @@ export function PayoutsScreen() {
     setSelectedReviewIds((prev) => prev.filter((x) => !rejectModalIds.includes(x)));
     setRejectModalIds(null);
     setDecisionNote('');
-    setFeedbackBanner('Rejected payout request(s) -> returned to Prepare payouts.');
+    setFeedbackBanner('Rejected payout request(s) -> Status changed to Rejected.');
   };
 
   const handleDownloadSheet = () => {
-    const approvedSelected = confirmList
-      .filter((p) => selectedConfirmIds.includes(p.userId) && p.status === 'approved')
-      .map((p) => p.userId);
-    const targets =
-      approvedSelected.length > 0
-        ? approvedSelected
-        : confirmList.filter((p) => p.status === 'approved').map((p) => p.userId);
+    const targets = approvedList.map((p) => p.userId);
     if (targets.length === 0) {
-      setFeedbackBanner('No newly approved rows left to export — ready for UTR settlement.');
+      setFeedbackBanner('Approve requests first — Download Excel unlocks once status is Approved.');
       return;
+    }
+    const csvHeader = 'User ID,Emp ID,Name,Role,Branch,Qualified Leads,Total Incentive,Status';
+    const csvRows = approvedList.map(
+      (p) =>
+        `${p.userId},${p.empId},"${p.name}",${p.roleType},"${p.branchName}",${p.qualifiedCount},${p.amount},Approved`,
+    );
+    const csvContent = [csvHeader, ...csvRows].join('\n');
+    if (typeof document !== 'undefined' && typeof Blob !== 'undefined') {
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'servicemetrik-approved-incentives.csv';
+      a.click();
+      URL.revokeObjectURL(url);
     }
     downloadPayoutSheet(targets);
     setSelectedConfirmIds([]);
-    setFeedbackBanner(`Exported CSV payout sheet for ${targets.length} recipient(s) -> marked Payment Waiting.`);
+    setFeedbackBanner(`Downloaded Excel sheet for ${approvedList.length} Approved user(s) -> ready to send to external payment team.`);
+  };
+
+  const handleOpenUploadExcel = () => {
+    const drafts: Record<number, string> = {};
+    settleableList.forEach((p, idx) => {
+      drafts[p.userId] = excelUtrDrafts[p.userId] || `UTR261207${String(101 + idx).padStart(3, '0')}`;
+    });
+    setExcelUtrDrafts(drafts);
+    setUploadExcelOpen(true);
+  };
+
+  const handleConfirmUploadExcel = () => {
+    if (settleableList.length === 0) return;
+    const rows = settleableList.map((p, idx) => ({
+      userId: p.userId,
+      utrNumber: excelUtrDrafts[p.userId] || `UTR261207${String(101 + idx).padStart(3, '0')}`,
+    }));
+    uploadPayoutUtrExcel(rows);
+    setUploadExcelOpen(false);
+    setFeedbackBanner(`Uploaded UTR Excel sheet for ${rows.length} user(s) -> Status changed to Paid.`);
   };
 
   const handleConfirmUtr = () => {
@@ -167,7 +252,8 @@ export function PayoutsScreen() {
     onToggle?: () => void,
     footerSlot?: React.ReactNode,
   ) => {
-    const meta = STATUS_META[p.status];
+    const meta = getStatusMeta(p.status, isSuperAdmin);
+    const isExpanded = expandedUserIds.includes(p.userId);
     return (
       <CardSurface key={p.userId} style={selected ? styles.cardSelected : undefined}>
         <Pressable
@@ -184,9 +270,10 @@ export function PayoutsScreen() {
             <View style={styles.personTitleRow}>
               <Text style={styles.personName}>{p.name}</Text>
               <Text style={styles.personEmp}>{p.empId}</Text>
+              <StatusPill label={p.roleType} tone="neutral" />
             </View>
             <Text style={styles.personSub}>
-              {p.roleType} · {p.branchName} · {p.qualifiedCount} qualified leads
+              {p.branchName} · {p.qualifiedCount} qualified lead{p.qualifiedCount === 1 ? '' : 's'}
             </Text>
           </View>
           <View style={{ alignItems: 'flex-end', gap: 4 }}>
@@ -195,15 +282,44 @@ export function PayoutsScreen() {
           </View>
         </Pressable>
 
-        <View style={styles.breakdownWrap}>
-          {p.breakdown.map((b) => (
-            <View key={b.submodule} style={styles.breakdownChip}>
-              <Text style={styles.breakdownText}>
-                {b.submodule} ({b.count}) · {formatINR(b.amount)}
-              </Text>
+        {/* Collapsible Per-Module Incentive Breakdown Dropdown */}
+        <Pressable
+          onPress={() => toggleId(expandedUserIds, setExpandedUserIds, p.userId)}
+          style={styles.collapseToggle}
+        >
+          <Text style={styles.collapseToggleText}>
+            Module-wise Breakdown ({p.breakdown.length} active · {ALL_SUBMODULES.length} modules)
+          </Text>
+          <Ionicons
+            name={isExpanded ? 'chevron-up' : 'chevron-down'}
+            size={15}
+            color={FEColors.primary}
+          />
+        </Pressable>
+
+        {isExpanded ? (
+          <View style={styles.moduleDropdownBox}>
+            {ALL_SUBMODULES.map((sm) => {
+              const b = p.breakdown.find((item) => item.submodule === sm.name);
+              const qCount = b?.count ?? 0;
+              const modAmt = b?.amount ?? 0;
+              return (
+                <View key={sm.id} style={styles.moduleDropRow}>
+                  <Text style={styles.moduleDropName}>{sm.name}</Text>
+                  <Text style={styles.moduleDropLeads}>{qCount} qualified</Text>
+                  <Text style={[styles.moduleDropAmt, modAmt > 0 && { color: FEColors.primary }]}>
+                    {formatINR(modAmt)}
+                  </Text>
+                </View>
+              );
+            })}
+            <View style={[styles.moduleDropRow, styles.moduleDropTotalRow]}>
+              <Text style={styles.moduleDropTotalLabel}>Total Incentive</Text>
+              <Text style={styles.moduleDropLeads}>{p.qualifiedCount} qualified</Text>
+              <Text style={styles.moduleDropTotalVal}>{formatINR(p.amount)}</Text>
             </View>
-          ))}
-        </View>
+          </View>
+        ) : null}
 
         {p.utrNumber || p.note ? (
           <View style={styles.noteLine}>
@@ -221,11 +337,13 @@ export function PayoutsScreen() {
   };
 
   const queueItems: { key: PayoutTab; label: string }[] = [
-    ...(capabilities.payoutsSubmit ? [{ key: 'prepare' as const, label: `Prepare (${prepareList.length})` }] : []),
+    ...(capabilities.payoutsSubmit
+      ? [{ key: 'prepare' as const, label: `SA/BSA Users (${scopedPayoutPeople.length})` }]
+      : []),
     ...(capabilities.payoutsSubmit || capabilities.payoutsDecide
       ? [{ key: 'review' as const, label: `Review (${reviewList.length})` }]
       : []),
-    ...(capabilities.payoutsExport || capabilities.payoutsSettle
+    ...(!isSuperAdmin && (capabilities.payoutsExport || capabilities.payoutsSettle)
       ? [{ key: 'confirm' as const, label: `Confirm (${confirmList.length})` }]
       : []),
     { key: 'overview' as const, label: `Overview (${scopedPayoutPeople.length})` },
@@ -250,8 +368,12 @@ export function PayoutsScreen() {
   return (
     <View style={styles.root}>
       <ScreenHeader
-        title="Incentive Payouts"
-        subtitle="Prepare, approve & confirm UTR settlements"
+        title={isSuperAdmin || liveRole?.systemRole === 'Finance' ? 'SA/BSA Users List' : 'Incentive Payouts'}
+        subtitle={
+          isSuperAdmin
+            ? 'Approve, put On Hold, or Reject submitted requests'
+            : 'Submit To be Paid requests, export Excel & upload UTR'
+        }
         rightAction={
           <Pressable onPress={() => setGuideOpen((v) => !v)} style={styles.guideBtn}>
             <Ionicons name="help-circle-outline" size={16} color={FEColors.primary} />
@@ -297,17 +419,150 @@ export function PayoutsScreen() {
 
         {resolvedTab === 'prepare' ? (
           <>
-            {store.preparedRuns.length > 0 && (isSuperAdmin || prepareList.length > 0) ? (
+            {/* Status KPI Cards of All Statuses */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+              <Pressable
+                onPress={() => setListStatusFilter('all')}
+                style={[styles.kpiChipCard, listStatusFilter === 'all' && styles.kpiChipCardActive]}
+              >
+                <Text style={styles.kpiChipLabel}>All Users</Text>
+                <Text style={styles.kpiChipCount}>{scopedPayoutPeople.length}</Text>
+                <Text style={styles.kpiChipVal}>
+                  {formatINR(scopedPayoutPeople.reduce((s, p) => s + p.amount, 0))}
+                </Text>
+              </Pressable>
+              {overviewBuckets.map((b) => (
+                <Pressable
+                  key={b.key}
+                  onPress={() => setListStatusFilter(listStatusFilter === b.key ? 'all' : b.key)}
+                  style={[styles.kpiChipCard, listStatusFilter === b.key && styles.kpiChipCardActive]}
+                >
+                  <StatusPill label={b.meta.label} tone={b.meta.tone} />
+                  <Text style={styles.kpiChipCount}>{b.count}</Text>
+                  <Text style={styles.kpiChipVal}>{formatINR(b.total)}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            {/* Top Action Items Bar */}
+            {isSuperAdmin ? (
+              <CardSurface style={{ gap: 10 }}>
+                <View style={styles.rowBetween}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sectionLabel}>SUPERADMIN DECISION ACTIONS</Text>
+                    <Text style={styles.personSub}>
+                      {selectedReviewIds.length} selected ({reviewList.length} Waiting for approval / On Hold)
+                    </Text>
+                  </View>
+                  {reviewList.length > 0 ? (
+                    <Pressable
+                      onPress={() =>
+                        setSelectedReviewIds(
+                          selectedReviewIds.length === reviewList.length
+                            ? []
+                            : reviewList.map((p) => p.userId),
+                        )
+                      }
+                    >
+                      <Text style={styles.linkAction}>
+                        {selectedReviewIds.length === reviewList.length ? 'Clear all' : 'Select Actionable'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <Text style={styles.personSub}>
+                  &quot;Yet to Pay&quot; users cannot be selected or submitted by SuperAdmin — wait for Accounts Executive to submit.
+                </Text>
+
+                <View style={styles.topActionRow}>
+                  <ActionButton
+                    label={`Approve (${selectedReviewIds.length})`}
+                    onPress={() => handleApproveReview(selectedReviewIds)}
+                    disabled={selectedReviewIds.length === 0}
+                    style={{ flex: 1, paddingVertical: 8 }}
+                  />
+                  <ActionButton
+                    label={`On hold (${superAdminSelectedRequestedCount})`}
+                    variant="outline"
+                    onPress={() => handleHoldReview(selectedReviewIds)}
+                    disabled={superAdminSelectedRequestedCount === 0}
+                    style={{ flex: 1, paddingVertical: 8 }}
+                  />
+                  <ActionButton
+                    label={`Reject (${selectedReviewIds.length})`}
+                    variant="danger"
+                    onPress={() => setRejectModalIds(selectedReviewIds)}
+                    disabled={selectedReviewIds.length === 0}
+                    style={{ flex: 1, paddingVertical: 8 }}
+                  />
+                </View>
+              </CardSurface>
+            ) : (
+              <CardSurface style={{ gap: 10 }}>
+                <View style={styles.rowBetween}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sectionLabel}>TOP ACTION ITEMS</Text>
+                    <Text style={styles.personSub}>
+                      {selectedPrepareIds.length} selected ({formatINR(selectedPrepareTotal)}) · {approvedList.length} approved
+                    </Text>
+                  </View>
+                  {prepareList.length > 0 ? (
+                    <Pressable
+                      onPress={() =>
+                        setSelectedPrepareIds(
+                          selectedPrepareIds.length === prepareList.length
+                            ? []
+                            : prepareList.map((p) => p.userId),
+                        )
+                      }
+                    >
+                      <Text style={styles.linkAction}>
+                        {selectedPrepareIds.length === prepareList.length ? 'Clear all' : 'Select Eligible'}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+
+                <View style={styles.topActionRow}>
+                  <ActionButton
+                    label={`Submit (${selectedPrepareIds.length})`}
+                    icon="send-outline"
+                    onPress={handleSubmitPrepare}
+                    disabled={selectedPrepareIds.length === 0}
+                    style={{ flex: 1, paddingVertical: 8 }}
+                  />
+                  {capabilities.payoutsExport ? (
+                    <ActionButton
+                      label={`Download Excel (${approvedList.length})`}
+                      variant="outline"
+                      icon="download-outline"
+                      onPress={handleDownloadSheet}
+                      disabled={approvedList.length === 0}
+                      style={{ flex: 1, paddingVertical: 8 }}
+                    />
+                  ) : null}
+                  {capabilities.payoutsSettle ? (
+                    <ActionButton
+                      label="Upload Excel"
+                      variant="outline"
+                      icon="cloud-upload-outline"
+                      onPress={handleOpenUploadExcel}
+                      disabled={settleableList.length === 0}
+                      style={{ flex: 1, paddingVertical: 8 }}
+                    />
+                  ) : null}
+                </View>
+              </CardSurface>
+            )}
+
+            {store.preparedRuns.length > 0 && !isSuperAdmin && prepareList.length > 0 ? (
               <View style={{ gap: 8 }}>
                 <Text style={styles.sectionLabel}>PREPARED ACCRUAL PERIODS</Text>
                 {store.preparedRuns.map((run) => {
-                  const displayUsers = isSuperAdmin ? run.eligibleUsers : prepareList.length;
-                  const displayLeads = isSuperAdmin
-                    ? run.eligibleLeads
-                    : prepareList.reduce((sum, p) => sum + p.qualifiedCount, 0);
-                  const displayAmount = isSuperAdmin
-                    ? run.eligibleAmount
-                    : prepareList.reduce((sum, p) => sum + p.amount, 0);
+                  const displayUsers = prepareList.length;
+                  const displayLeads = prepareList.reduce((sum, p) => sum + p.qualifiedCount, 0);
+                  const displayAmount = prepareList.reduce((sum, p) => sum + p.amount, 0);
                   return (
                     <CardSurface key={run.id} style={{ gap: 8 }}>
                       <View style={styles.runTopRow}>
@@ -344,55 +599,37 @@ export function PayoutsScreen() {
             ) : null}
 
             <View style={styles.listHeadRow}>
-              <Text style={styles.sectionLabel}>ELIGIBLE RECIPIENTS ({prepareList.length})</Text>
-              {prepareList.length > 0 ? (
-                <Pressable
-                  onPress={() =>
-                    setSelectedPrepareIds(
-                      selectedPrepareIds.length === prepareList.length
-                        ? []
-                        : prepareList.map((p) => p.userId),
-                    )
-                  }
-                >
-                  <Text style={styles.linkAction}>
-                    {selectedPrepareIds.length === prepareList.length ? 'Clear all' : 'Select all'}
-                  </Text>
-                </Pressable>
-              ) : null}
+              <Text style={styles.sectionLabel}>
+                SA / BSA USERS LIST ({filteredSaBsaList.length})
+              </Text>
+              <Text style={styles.personSub}>Tap ▾ to view module breakdown</Text>
             </View>
 
-            {prepareList.length === 0 ? (
+            {filteredSaBsaList.length === 0 ? (
               <CardSurface style={styles.emptyBox}>
-                <Text style={styles.emptyTitle}>Nothing waiting in Prepare</Text>
-                <Text style={styles.emptySub}>All eligible payouts have been submitted to the Review queue.</Text>
+                <Text style={styles.emptyTitle}>No users in this status</Text>
+                <Text style={styles.emptySub}>Tap All Users or another KPI card above to view recipients.</Text>
               </CardSurface>
             ) : (
-              prepareList.map((p) =>
-                renderPersonCard(
+              filteredSaBsaList.map((p) => {
+                if (isSuperAdmin) {
+                  const selectable = isSelectableForSuperAdminDecision(p.status);
+                  return renderPersonCard(
+                    p,
+                    selectable,
+                    selectedReviewIds.includes(p.userId),
+                    selectable ? () => toggleId(selectedReviewIds, setSelectedReviewIds, p.userId) : undefined,
+                  );
+                }
+                const selectable = isSelectableForSubmit(p.status);
+                return renderPersonCard(
                   p,
-                  true,
+                  selectable,
                   selectedPrepareIds.includes(p.userId),
-                  () => toggleId(selectedPrepareIds, setSelectedPrepareIds, p.userId),
-                ),
-              )
+                  selectable ? () => toggleId(selectedPrepareIds, setSelectedPrepareIds, p.userId) : undefined,
+                );
+              })
             )}
-
-            {prepareList.length > 0 ? (
-              <CardSurface style={styles.actionFooterCard}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.footerCount}>
-                    {selectedPrepareIds.length} selected
-                  </Text>
-                  <Text style={styles.footerAmount}>{formatINR(selectedPrepareTotal)}</Text>
-                </View>
-                <ActionButton
-                  label="Submit Requests"
-                  onPress={handleSubmitPrepare}
-                  disabled={selectedPrepareIds.length === 0}
-                />
-              </CardSurface>
-            ) : null}
           </>
         ) : null}
 
@@ -422,6 +659,27 @@ export function PayoutsScreen() {
                       style={{ flex: 1 }}
                     />
                     <ActionButton
+                      label={`Hold (${
+                        selectedReviewIds.length > 0
+                          ? superAdminSelectedRequestedCount
+                          : reviewList.filter((p) => p.status === 'requested').length
+                      })`}
+                      variant="outline"
+                      disabled={
+                        selectedReviewIds.length > 0
+                          ? superAdminSelectedRequestedCount === 0
+                          : !reviewList.some((p) => p.status === 'requested')
+                      }
+                      onPress={() =>
+                        handleHoldReview(
+                          selectedReviewIds.length > 0
+                            ? selectedReviewIds
+                            : reviewList.map((p) => p.userId),
+                        )
+                      }
+                      style={{ flex: 1 }}
+                    />
+                    <ActionButton
                       label={`Reject (${selectedReviewIds.length || reviewList.length})`}
                       variant="danger"
                       onPress={() =>
@@ -435,7 +693,7 @@ export function PayoutsScreen() {
                     />
                   </View>
                 ) : (
-                  <Text style={styles.personSub}>Read-only review queue (requires approve permission to decide).</Text>
+                  <Text style={styles.personSub}>Read-only review queue (requires SuperAdmin approve permission).</Text>
                 )}
               </CardSurface>
             ) : null}
@@ -443,7 +701,7 @@ export function PayoutsScreen() {
             {reviewList.length === 0 ? (
               <CardSurface style={styles.emptyBox}>
                 <Text style={styles.emptyTitle}>Review queue cleared</Text>
-                <Text style={styles.emptySub}>Submit accruals from the Prepare tab to review them here.</Text>
+                <Text style={styles.emptySub}>Submit users from SA/BSA List to review them here.</Text>
               </CardSurface>
             ) : (
               reviewList.map((p) =>
@@ -460,6 +718,14 @@ export function PayoutsScreen() {
                         onPress={() => handleApproveReview([p.userId])}
                         style={{ flex: 1, paddingVertical: 7 }}
                       />
+                      {p.status === 'requested' ? (
+                        <ActionButton
+                          label="Hold"
+                          variant="outline"
+                          onPress={() => handleHoldReview([p.userId])}
+                          style={{ flex: 1, paddingVertical: 7 }}
+                        />
+                      ) : null}
                       <ActionButton
                         label="Reject"
                         variant="danger"
@@ -590,6 +856,42 @@ export function PayoutsScreen() {
             style={styles.textInput}
           />
           <ActionButton label="Confirm Reject" variant="danger" onPress={handleConfirmReject} />
+        </View>
+      </BottomSheetModal>
+
+      {/* Upload UTR Excel Sheet Modal */}
+      <BottomSheetModal
+        visible={uploadExcelOpen}
+        title="Upload External Payment UTR Excel"
+        subtitle="Simulates uploading the external team Excel (.xlsx/.csv) with Paid status & UTR per user."
+        onClose={() => setUploadExcelOpen(false)}
+      >
+        <View style={{ gap: 10, paddingBottom: 18 }}>
+          {settleableList.map((p, idx) => (
+            <View key={p.userId} style={styles.excelRowCard}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.personName}>
+                  #{p.userId} · {p.name} ({p.empId})
+                </Text>
+                <StatusPill label="Paid" tone="emerald" />
+              </View>
+              <Text style={styles.personSub}>
+                {p.branchName} · {formatINR(p.amount)}
+              </Text>
+              <TextInput
+                value={excelUtrDrafts[p.userId] ?? `UTR261207${String(101 + idx).padStart(3, '0')}`}
+                onChangeText={(txt) => setExcelUtrDrafts((prev) => ({ ...prev, [p.userId]: txt }))}
+                placeholder="UTR Reference Number"
+                placeholderTextColor={FEColors.textSubtle}
+                style={styles.textInput}
+              />
+            </View>
+          ))}
+          <ActionButton
+            label={`Confirm Upload & Mark ${settleableList.length} Paid`}
+            icon="cloud-upload-outline"
+            onPress={handleConfirmUploadExcel}
+          />
         </View>
       </BottomSheetModal>
 
@@ -859,5 +1161,126 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: FEColors.textSecondary,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  kpiChipCard: {
+    backgroundColor: FEColors.surface,
+    borderWidth: 1,
+    borderColor: FEColors.border,
+    borderRadius: FERadius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    minWidth: 112,
+    gap: 4,
+    alignItems: 'flex-start',
+  },
+  kpiChipCardActive: {
+    borderColor: FEColors.primary,
+    backgroundColor: FEColors.primarySoftBg,
+  },
+  kpiChipLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: FEColors.textSecondary,
+  },
+  kpiChipCount: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: FEColors.textPrimary,
+    marginTop: 2,
+  },
+  kpiChipVal: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: FEColors.textMuted,
+  },
+  topActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  collapseToggle: {
+    marginTop: 10,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: FEColors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  collapseToggleText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: FEColors.primary,
+  },
+  moduleDropdownBox: {
+    marginTop: 8,
+    backgroundColor: FEColors.background,
+    borderRadius: FERadius.md,
+    borderWidth: 1,
+    borderColor: FEColors.border,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 4,
+  },
+  moduleDropRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: FEColors.muted,
+  },
+  moduleDropName: {
+    flex: 1.4,
+    fontSize: 12,
+    fontWeight: '600',
+    color: FEColors.textPrimary,
+  },
+  moduleDropLeads: {
+    flex: 1,
+    fontSize: 11,
+    color: FEColors.textMuted,
+    textAlign: 'center',
+  },
+  moduleDropAmt: {
+    flex: 0.9,
+    fontSize: 12,
+    fontWeight: '700',
+    color: FEColors.textSecondary,
+    textAlign: 'right',
+  },
+  moduleDropTotalRow: {
+    borderBottomWidth: 0,
+    borderTopWidth: 1,
+    borderTopColor: FEColors.border,
+    marginTop: 2,
+    paddingTop: 6,
+  },
+  moduleDropTotalLabel: {
+    flex: 1.4,
+    fontSize: 12,
+    fontWeight: '800',
+    color: FEColors.textPrimary,
+  },
+  moduleDropTotalVal: {
+    flex: 0.9,
+    fontSize: 13,
+    fontWeight: '800',
+    color: FEColors.primaryHover,
+    textAlign: 'right',
+  },
+  excelRowCard: {
+    gap: 6,
+    padding: 10,
+    borderRadius: FERadius.md,
+    borderWidth: 1,
+    borderColor: FEColors.border,
+    backgroundColor: FEColors.background,
   },
 });

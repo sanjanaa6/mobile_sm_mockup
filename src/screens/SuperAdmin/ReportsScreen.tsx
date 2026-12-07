@@ -40,7 +40,7 @@ const formatINR = (amount: number) => `₹${Math.round(amount).toLocaleString('e
 
 export function ReportsScreen() {
   const router = useRouter();
-  const { capabilities, branches: scopedBranches, payoutPeople: scopedPayoutPeople } = useAdminScope();
+  const { capabilities, branches: scopedBranches, payoutPeople: scopedPayoutPeople, liveRole } = useAdminScope();
   const [tab, setTab] = useState<ReportTab>('report');
   const [dimension, setDimension] = useState<ReportDimension>('overall');
   const [datePreset, setDatePreset] = useState<DatePreset>('month');
@@ -197,7 +197,7 @@ export function ReportsScreen() {
       <ScreenHeader
         title="Incentive Reports"
         subtitle="Multi-dimension breakdowns & UTR ledger"
-        onBack={() => router.back()}
+        onBack={liveRole?.systemRole === 'Finance' ? undefined : () => router.back()}
         rightAction={
           <ActionButton
             label="Export"

@@ -50,7 +50,13 @@ const POLICY_KINDS: OnboardingPolicyKind[] = [
   'generic',
 ];
 
-export function ConfigurationScreen() {
+export function ConfigurationScreen({
+  initialSection = 'roles',
+  hideHeaderBack = false,
+}: {
+  initialSection?: ConfigSection;
+  hideHeaderBack?: boolean;
+} = {}) {
   const router = useRouter();
   const {
     store,
@@ -64,7 +70,7 @@ export function ConfigurationScreen() {
     liveRole,
     scopeTitle,
   } = useAdminScope();
-  const [section, setSection] = useState<ConfigSection>('roles');
+  const [section, setSection] = useState<ConfigSection>(initialSection);
 
   const accessibleSections = useMemo(() => {
     const items: { key: ConfigSection; label: string }[] = [];
@@ -93,15 +99,21 @@ export function ConfigurationScreen() {
 
   // Incentive Plans modal state
   const [createPlanOpen, setCreatePlanOpen] = useState(false);
-  const [planDate, setPlanDate] = useState('2026-12-10');
+  const [planDate, setPlanDate] = useState('2026-12-07');
   const [planNote, setPlanNote] = useState('');
   const [rateDraft, setRateDraft] = useState<Record<string, string>>({
-    'SA:Insurance': '250',
-    'SA:Dent': '200',
-    'SA:Extended Warranty': '350',
-    'SA:Battery': '150',
-    'BSA:Insurance': '150',
-    'BSA:Dent': '120',
+    'SA:Insurance': '500',
+    'SA:Dent': '350',
+    'SA:Extended Warranty': '450',
+    'SA:Battery': '300',
+    'SA:FC': '250',
+    'SA:Emission': '200',
+    'BSA:Insurance': '200',
+    'BSA:Dent': '150',
+    'BSA:Extended Warranty': '180',
+    'BSA:Battery': '120',
+    'BSA:FC': '100',
+    'BSA:Emission': '80',
   });
   const [switchBranchFilter, setSwitchBranchFilter] = useState<number>(0);
 
@@ -135,16 +147,22 @@ export function ConfigurationScreen() {
   };
 
   const handleCreatePlan = () => {
-    const rates: { roleName: string; submodule: SubmoduleName; amount: number }[] = [
-      { roleName: 'SA', submodule: 'Insurance', amount: Number(rateDraft['SA:Insurance']) || 250 },
-      { roleName: 'SA', submodule: 'Dent', amount: Number(rateDraft['SA:Dent']) || 200 },
-      { roleName: 'SA', submodule: 'Extended Warranty', amount: Number(rateDraft['SA:Extended Warranty']) || 350 },
-      { roleName: 'SA', submodule: 'Battery', amount: Number(rateDraft['SA:Battery']) || 150 },
-      { roleName: 'BSA', submodule: 'Insurance', amount: Number(rateDraft['BSA:Insurance']) || 150 },
-      { roleName: 'BSA', submodule: 'Dent', amount: Number(rateDraft['BSA:Dent']) || 120 },
-    ];
+    const rates: { roleName: string; submodule: SubmoduleName; amount: number }[] = ALL_SUBMODULES.flatMap(
+      (sm) => [
+        {
+          roleName: 'Service Advisor',
+          submodule: sm.name,
+          amount: Number(rateDraft[`SA:${sm.name}`]) || 250,
+        },
+        {
+          roleName: 'BSA',
+          submodule: sm.name,
+          amount: Number(rateDraft[`BSA:${sm.name}`]) || 120,
+        },
+      ],
+    );
     createIncentivePlan({
-      effectiveFrom: planDate.trim() || '2026-12-10',
+      effectiveFrom: planDate.trim() || '2026-12-07',
       note: planNote,
       rates,
     });
@@ -189,13 +207,15 @@ export function ConfigurationScreen() {
   return (
     <View style={styles.root}>
       <ScreenHeader
-        title="Configuration Panel"
+        title={hideHeaderBack || liveRole?.systemRole === 'Finance' ? 'Incentive Config' : 'Configuration Panel'}
         subtitle={
-          isSuperAdmin
-            ? 'Roles, incentives & lead governance'
-            : `Scoped Config · ${scopeTitle}`
+          hideHeaderBack || liveRole?.systemRole === 'Finance'
+            ? 'Configure incentive plans & module switches'
+            : isSuperAdmin
+              ? 'Roles, incentives & lead governance'
+              : `Scoped Config · ${scopeTitle}`
         }
-        onBack={() => router.back()}
+        onBack={hideHeaderBack || liveRole?.systemRole === 'Finance' ? undefined : () => router.back()}
       />
 
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
